@@ -1,0 +1,57 @@
+import type {
+  Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt,
+} from "../types";
+import type { Store } from "./types";
+
+export interface MemoryData {
+  settings: Settings;
+  customers: Customer[];
+  orders: Order[];
+  instructions: ShippingInstruction[];
+  receipts: StockReceipt[];
+  forecast: ForecastRow[];
+  outbox: OutboxMessage[];
+}
+
+const clone = <T>(v: T): T => structuredClone(v);
+function upsert<T extends { id: string }>(list: T[], v: T) {
+  const i = list.findIndex((x) => x.id === v.id);
+  if (i >= 0) list[i] = clone(v); else list.push(clone(v));
+}
+
+export class MemoryStore implements Store {
+  readonly mode = "demo" as const;
+  constructor(public data: MemoryData) {}
+  async getSettings() { return clone(this.data.settings); }
+  async saveSettings(s: Settings) { this.data.settings = clone(s); }
+  async listCustomers() { return clone(this.data.customers); }
+  async getCustomer(id: string) { return clone(this.data.customers.find((c) => c.id === id) ?? null); }
+  async getCustomerByLine(l: string) { return clone(this.data.customers.find((c) => c.lineUserId === l) ?? null); }
+  async saveCustomer(c: Customer) { upsert(this.data.customers, c); }
+  async listOrders() { return clone(this.data.orders); }
+  async getOrder(id: string) { return clone(this.data.orders.find((o) => o.id === id) ?? null); }
+  async saveOrder(o: Order) { upsert(this.data.orders, o); }
+  async nextOrderNo(date: string) {
+    const prefix = "TT-" + date.replace(/-/g, "").slice(2) + "-";
+    const n = Math.max(0, ...this.data.orders.filter((o) => o.orderNo.startsWith(prefix))
+      .map((o) => parseInt(o.orderNo.slice(prefix.length), 10) || 0)) + 1;
+    return prefix + String(n).padStart(3, "0");
+  }
+  async listInstructions() { return clone(this.data.instructions); }
+  async getInstruction(id: string) { return clone(this.data.instructions.find((i) => i.id === id) ?? null); }
+  async getInstructionByOrder(orderId: string) {
+    return clone(this.data.instructions.find((i) => i.orderId === orderId) ?? null);
+  }
+  async saveInstruction(i: ShippingInstruction) { upsert(this.data.instructions, i); }
+  async listReceipts() { return clone(this.data.receipts); }
+  async addReceipt(r: StockReceipt) { this.data.receipts.push(clone(r)); }
+  async getForecast() { return clone(this.data.forecast); }
+  async saveForecast(rows: ForecastRow[]) {
+    for (const r of rows) {
+      const i = this.data.forecast.findIndex((f) => f.month === r.month && f.product === r.product);
+      if (i >= 0) this.data.forecast[i] = { ...r }; else this.data.forecast.push({ ...r });
+    }
+  }
+  async addOutbox(m: OutboxMessage) { this.data.outbox.unshift(clone(m)); this.data.outbox.splice(100); }
+  async listOutbox(limit = 30) { return clone(this.data.outbox.slice(0, limit)); }
+}

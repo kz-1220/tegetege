@@ -1,0 +1,26 @@
+import { requireRole } from "@/lib/auth";
+import { logoutAction } from "../actions";
+import { isDemoMode } from "@/lib/store";
+
+export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+  await requireRole("admin");
+  return (
+    <div className="shell">
+      <aside className="side">
+        <div className="brand">TEGETEGE<small>TT株式会社 受発注管理</small></div>
+        <nav>
+          <a href="/admin">注文一覧</a>
+          <a href="/admin/schedule">配送スケジュール</a>
+          <a href="/admin/customers">顧客</a>
+          <a href="/admin/stock">TT在庫</a>
+          <a href="/admin/summary">月次集計・予測</a>
+          <a href="/admin/settings">設定</a>
+          <a href="/kura">酒造ポータル</a>
+          {isDemoMode() && <a href="/dev/simulate">LINEシミュレーター</a>}
+        </nav>
+        {!isDemoMode() && <form action={logoutAction} style={{ padding: "16px 20px" }}><button className="secondary">ログアウト</button></form>}
+      </aside>
+      <main className="main">{children}</main>
+    </div>
+  );
+}

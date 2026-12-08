@@ -1,0 +1,121 @@
+import { notFound } from "next/navigation";
+import { getStore } from "@/lib/store";
+import { PRODUCTS, ROUTE_LABEL } from "@/lib/types";
+import { TRANSITIONS } from "@/lib/status";
+import { formatJa, todayJST } from "@/lib/dates";
+import { yen, totalCases } from "@/lib/pricing";
+import { prefectureOf, decideRoute } from "@/lib/routing";
+import { stockLevels } from "@/lib/stock";
+import { StatusBadge, RouteBadge, Sample, ErrorBox } from "../../../ui";
+import {
+  changeStatusAction, overrideRouteAction, splitOrderAction, updateOrderAction, markShippedAction,
+} from "../../../actions";
+
+export default async function OrderDetail({ params, searchParams }: {
+  params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }>;
+}) {
+  const { id } = await params;
+  const { error } = await searchParams;
+  const store = getStore();
+  const o = await store.getOrder(id);
+  if (!o) notFound();
+  const [c, s, si, receipts, orders] = await Promise.all([
+    store.getCustomer(o.customerId), store.getSettings(), store.getInstructionByOrder(id), store.listReceipts(), store.listOrders(),
+  ]);
+  const levels = stockLevels(receipts, orders);
+  const q = (p: "720" | "1800") => o.items.find((i) => i.product === p)?.quantity ?? 0;
+  const autoRoute = c ? decideRoute(o.items, c.address, s) : o.route;
+  const closed = ["発送済み", "納品済み", "キャンセル"].includes(o.status);
+  return (
+    <>
+      <p className="small"><a href="/admin">← 注文一覧</a></p>
+      <h1>{o.orderNo} <StatusBadge s={o.status} /> <RouteBadge r={o.route} /> <Sample on={o.sample} /></h1>
+      <ErrorBox error={error} />
+      {o.status === "要確認" && (
+        <div className="notice">
+          TT在庫が不足しています（720ml 利用可能 {levels["720"].available}本 / 1,800ml {levels["1800"].available}本）。
+          酒造直送への切替、または在庫分と残りの分割で対応してください。
+          <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <form action={overrideRouteAction}><input type="hidden" name="id" value={o.id} /><input type="hidden" name="route" value="KURA" /><button>酒造直送に切替</button></form>
+            <form action={splitOrderAction}><input type="hidden" name="id" value={o.id} /><button className="secondary">在庫分をTT・残りを酒造で分割</button></form>
+          </div>
+        </div>
+      )}
+      <div className="grid cols-2">
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>注文内容</h2>
+          <table>
+            <tbody>
+              {o.items.map((i) => (
+                <tr key={i.product}><td>{PRODUCTS[i.product]}</td><td className="num">{i.quantity}本</td>
+                  <td className="num">{yen(s.priceByProduct[i.product])}</td><td className="num">{yen(i.quantity * s.priceByProduct[i.product])}</td></tr>
+              ))}
+              <tr><td colSpan={3}>小計</td><td className="num">{yen(o.subtotal)}</td></tr>
+              <tr><td colSpan={3}>送料</td><td className="num">{yen(o.shippingFee)}</td></tr>
+              <tr><td colSpan={3}><b>合計（税込）</b></td><td className="num"><b>{yen(o.total)}</b></td></tr>
+            </tbody>
+          </table>
+          <p className="small muted">
+            {totalCases(o.items, s).toFixed(1)}ケース相当 ／ 希望日 {formatJa(o.desiredDate)} ／ お届け予定 {formatJa(o.estimatedDate)}<br />
+            原文: 「{o.sourceText}」（解析: {o.parser}）
+          </p>
+        </div>
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>お届け先</h2>
+          {c ? (<p>{c.storeName}<br />〒{c.postalCode} {c.address}<br />{c.phone}（{c.contactName}）<br />
+            <span className="small muted">都道府県: {prefectureOf(c.address) ?? "不明"} ／ 自動判定ルート: {ROUTE_LABEL[autoRoute]}</span></p>) : <p>—</p>}
+          {si && <p className="small">出荷指示: {si.status}{si.shippedOn && `（${formatJa(si.shippedOn)} 発送 / ${si.trackingNo}）`}</p>}
+          {o.trackingNo && <p className="small">発送日 {formatJa(o.shipDate)} ／ 伝票番号 {o.trackingNo}</p>}
+        </div>
+      </div>
+
+      {!closed && (
+        <div className="grid cols-2">
+          <div className="card">
+            <h2 style={{ marginTop: 0 }}>ステータス・ルート</h2>
+            <form action={changeStatusAction} className="inline field">
+              <input type="hidden" name="id" value={o.id} />
+              <select name="to">{TRANSITIONS[o.status].filter((t) => t !== "発送済み").map((t) => <option key={t}>{t}</option>)}</select>
+              <button>ステータス変更</button>
+            </form>
+            <form action={overrideRouteAction} className="inline field">
+              <input type="hidden" name="id" value={o.id} />
+              <select name="route" defaultValue={o.route === "TT" ? "KURA" : "TT"}>
+                <option value="TT">TT直送</option><option value="KURA">酒造直送</option>
+              </select>
+              <button className="secondary">ルートを手動変更</button>
+            </form>
+            {o.route === "TT" && ["確定", "出荷待ち"].includes(o.status) && (
+              <>
+                <h2>発送登録（TT直送）</h2>
+                <form action={markShippedAction} className="inline">
+                  <input type="hidden" name="id" value={o.id} />
+                  <input type="date" name="shipDate" defaultValue={todayJST()} />
+                  <input name="trackingNo" placeholder="伝票番号" required />
+                  <button>発送済みにしてLINE通知</button>
+                </form>
+              </>
+            )}
+            {o.route === "KURA" && <p className="small muted">酒造直送の発送登録は酒造ポータルから行われます。</p>}
+          </div>
+          <div className="card">
+            <h2 style={{ marginTop: 0 }}>内容の修正</h2>
+            <form action={updateOrderAction}>
+              <input type="hidden" name="id" value={o.id} />
+              <div className="inline field">
+                <label>720ml（本）<input type="number" name="q720" min={0} defaultValue={q("720")} style={{ width: 90 }} /></label>
+                <label>1,800ml（本）<input type="number" name="q1800" min={0} defaultValue={q("1800")} style={{ width: 90 }} /></label>
+                <label>希望日<input type="date" name="desiredDate" defaultValue={o.desiredDate ?? ""} /></label>
+              </div>
+              <div className="field"><label>社内メモ</label><textarea name="adminNote" rows={2} defaultValue={o.adminNote} /></div>
+              <button className="secondary">保存（金額・予定日を再計算）</button>
+            </form>
+          </div>
+        </div>
+      )}
+      {closed && o.status === "発送済み" && (
+        <form action={changeStatusAction}><input type="hidden" name="id" value={o.id} /><input type="hidden" name="to" value="納品済み" /><button>納品済みにする</button></form>
+      )}
+    </>
+  );
+}

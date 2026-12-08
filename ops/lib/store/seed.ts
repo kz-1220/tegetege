@@ -1,0 +1,88 @@
+import type { Customer, Order, OrderItem, Route, OrderStatus, ShippingInstruction } from "../types";
+import { DEFAULT_SETTINGS } from "../settings";
+import { addDays, addMonths, todayJST } from "../dates";
+import { subtotalOf, shippingFeeOf } from "../pricing";
+import type { MemoryData } from "./memory";
+
+/** デモ用サンプルデータ（すべて架空。画面上は「サンプル」と表示） */
+export function seedData(today = todayJST()): MemoryData {
+  const s = { ...DEFAULT_SETTINGS };
+  const created = addDays(today, -40) + "T09:00:00+09:00";
+  const cust = (id: string, storeName: string, contactName: string, phone: string, postalCode: string, address: string,
+    usual: OrderItem[], approved = true, lineUserId: string | null = `U-sample-${id}`): Customer => ({
+    id, lineUserId, storeName: `${storeName}（サンプル）`, contactName, phone, postalCode, address,
+    isBusiness: true, isAdultConfirmed: true, approved, usualItems: usual, note: "", sample: true, createdAt: created,
+  });
+  const customers: Customer[] = [
+    cust("c1", "居酒屋 てげてげ亭", "山田 太郎", "06-6000-0001", "530-0001", "大阪府大阪市北区梅田1-1-1", [{ product: "720", quantity: 6 }]),
+    cust("c2", "炭火焼 なにわ", "佐藤 花子", "06-6000-0002", "542-0076", "大阪府大阪市中央区難波2-2-2", [{ product: "720", quantity: 12 }]),
+    cust("c3", "割烹 堺すじ", "鈴木 一郎", "072-000-0003", "590-0014", "大阪府堺市堺区田出井町3-3", [{ product: "1800", quantity: 6 }]),
+    cust("c4", "京の酒場 ゆるり", "高橋 次郎", "075-000-0004", "600-8216", "京都府京都市下京区東塩小路町4-4", [{ product: "720", quantity: 6 }]),
+    cust("c5", "日本酒バル 恵比寿", "田中 美咲", "03-0000-0005", "150-0013", "東京都渋谷区恵比寿5-5-5", [{ product: "720", quantity: 12 }]),
+    cust("c6", "鉄板 たこ八", "伊藤 健", "06-6000-0006", "556-0011", "大阪府大阪市浪速区難波中6-6", [{ product: "720", quantity: 6 }], false),
+  ];
+
+  const orders: Order[] = [];
+  const instructions: ShippingInstruction[] = [];
+  let seq = 0;
+  const mk = (customerId: string, items: OrderItem[], route: Route, status: OrderStatus, daysAgo: number,
+    desiredIn: number | null, extra: Partial<Order> = {}) => {
+    seq++;
+    const c = customers.find((x) => x.id === customerId)!;
+    const createdDate = addDays(today, -daysAgo);
+    const lead = route === "TT" ? s.ttLeadDays : s.kuraLeadDays;
+    const desired = desiredIn === null ? null : addDays(today, desiredIn);
+    const est = desired && desired > addDays(createdDate, lead) ? desired : addDays(createdDate, lead);
+    const subtotal = subtotalOf(items, s);
+    const shippingFee = shippingFeeOf(items, route, s);
+    const o: Order = {
+      id: `o${seq}`, orderNo: `TT-${createdDate.replace(/-/g, "").slice(2)}-${String(seq).padStart(3, "0")}`,
+      customerId, items, desiredDate: desired, estimatedDate: est, route, routeOverridden: false, status,
+      stockReserved: route === "TT" && ["確定", "出荷待ち", "発送済み", "納品済み"].includes(status),
+      subtotal, shippingFee, total: subtotal + shippingFee, sourceText: "（サンプル注文）", parser: "manual",
+      shipDate: null, trackingNo: null, adminNote: "", sample: true,
+      createdAt: createdDate + "T10:00:00+09:00", updatedAt: createdDate + "T10:00:00+09:00", ...extra,
+    };
+    orders.push(o);
+    if (route === "KURA" && status !== "要確認") {
+      instructions.push({
+        id: `si${seq}`, orderId: o.id, deliveryNoteRef: o.orderNo, shipToName: c.storeName,
+        shipToAddress: `〒${c.postalCode} ${c.address}`, shipToPhone: c.phone, items, requestedDate: est,
+        status: status === "発送済み" || status === "納品済み" ? "発送済み" : "未発送",
+        shippedOn: o.shipDate, trackingNo: o.trackingNo, sample: true, createdAt: o.createdAt,
+      });
+    }
+    return o;
+  };
+  mk("c1", [{ product: "720", quantity: 6 }], "TT", "納品済み", 30, null, { shipDate: addDays(today, -28), trackingNo: "1234-5678-0001" });
+  mk("c2", [{ product: "720", quantity: 12 }], "TT", "納品済み", 25, null, { shipDate: addDays(today, -23), trackingNo: "1234-5678-0002" });
+  mk("c5", [{ product: "720", quantity: 24 }], "KURA", "発送済み", 22, null, { shipDate: addDays(today, -1), trackingNo: "9876-5432-0003" });
+  mk("c3", [{ product: "1800", quantity: 6 }], "TT", "発送済み", 4, null, { shipDate: addDays(today, -2), trackingNo: "1234-5678-0004" });
+  mk("c1", [{ product: "720", quantity: 12 }], "TT", "確定", 1, 3);
+  mk("c2", [{ product: "720", quantity: 18 }, { product: "1800", quantity: 6 }], "TT", "出荷待ち", 2, 1);
+  mk("c4", [{ product: "720", quantity: 12 }], "KURA", "出荷待ち", 6, 16);
+  mk("c5", [{ product: "720", quantity: 36 }, { product: "1800", quantity: 12 }], "KURA", "出荷待ち", 3, 20);
+  mk("c2", [{ product: "720", quantity: 30 }], "KURA", "出荷待ち", 1, 24);
+  mk("c3", [{ product: "720", quantity: 24 }], "TT", "要確認", 0, 5, { adminNote: "TT在庫不足。酒造直送への切替を検討（サンプル）" });
+  mk("c1", [{ product: "720", quantity: 6 }], "TT", "承認待ち", 0, 7);
+
+  const thisMonth = today.slice(0, 7);
+  const forecast = Array.from({ length: 6 }, (_, i) => addMonths(thisMonth, i + 1)).flatMap((month, i) => [
+    { month, product: "720" as const, quantity: 120 + i * 12 },
+    { month, product: "1800" as const, quantity: 24 + (i % 2) * 6 },
+  ]);
+
+  return {
+    settings: s,
+    customers,
+    orders,
+    instructions,
+    receipts: [
+      { id: "r1", product: "720", quantity: 72, receivedOn: addDays(today, -45), note: "初回入荷（サンプル）", sample: true },
+      { id: "r2", product: "1800", quantity: 18, receivedOn: addDays(today, -45), note: "初回入荷（サンプル）", sample: true },
+      { id: "r3", product: "720", quantity: 24, receivedOn: addDays(today, -10), note: "追加入荷（サンプル）", sample: true },
+    ],
+    forecast,
+    outbox: [],
+  };
+}
