@@ -63,6 +63,8 @@ export function RegisterForm({ token, termsUrl, conditions, liffId }: { token: s
         {count > 1 && <button type="button" className="secondary" onClick={() => setCount(count - 1)}>− 最後の店舗を削除</button>}
       </p>
       <div className="ship">
+        <div className="to">お取引開始の特典</div>
+        <p className="small">お取引開始の特典として、試飲用の720mlボトルを1本、無料でお渡しします。※すでに試飲用ボトルをお渡しした方は対象外となります。</p>
         <div className="to">取引条件</div>
         <ul className="small" style={{ paddingLeft: 18 }}>{conditions.map((c) => <li key={c}>{c}</li>)}</ul>
         <p className="small"><a href={termsUrl} target="_blank">お取引条件の全文</a></p>

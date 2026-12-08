@@ -70,6 +70,7 @@ export function registrationLinkFlex(message: string, url: string): messagingApi
           { type: "text", text: "お取引登録", weight: "bold", size: "lg", color: INK },
           { type: "text", text: message, size: "sm", color: INK, wrap: true },
           { type: "text", text: "会社情報・店舗（複数可）・振込名義・請求書送付先メールをご入力ください。審査後にLINEでお知らせします。", size: "xs", color: MUTED, wrap: true, margin: "md" },
+          { type: "text", text: "お取引開始の特典として、試飲用の720mlボトルを1本、無料でお渡しします。※すでに試飲用ボトルをお渡しした方は対象外となります。", size: "xs", color: INK, wrap: true, margin: "md" },
         ],
       },
       footer: {

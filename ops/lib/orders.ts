@@ -367,7 +367,7 @@ export async function approveCustomer(store: Store, id: string) {
     const t = await createTastingOrder(store, approved, s);
     approved = { ...approved, tastingOrderId: t.id };
     await store.saveCustomer(approved);
-    tastingNote = `\nお取引開始の記念に、試飲用ボトル（${t.items.map((i) => `${i.product}ml×${i.quantity}本`).join("、")}）を無料でお送りします（お届け予定 ${formatJa(t.estimatedDate)}）。`;
+    tastingNote = `\nお取引開始の特典として、試飲用の720mlボトルを1本、無料でお送りします（お届け予定 ${formatJa(t.estimatedDate)}）。※すでに試飲用ボトルをお渡しした方は対象外です。`;
   }
   await push(store, c.lineUserId, [text(
     `${c.storeName} 様、お取引登録を承認しました。TEGETEGEをよろしくお願いいたします。` + tastingNote + "\n" +
