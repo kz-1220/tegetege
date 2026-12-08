@@ -113,3 +113,7 @@ button.warn { background: var(--red); border-color: var(--red); color: #fff; }
 }
 
 @media print { .demo-banner { display: none; } body { background: #fff; } }
+label.check { display: flex; gap: 8px; align-items: flex-start; color: var(--ink); font-size: 13px; margin: 6px 0; }
+label.check input { margin-top: 3px; }
+@media print { .no-print { display: none !important; } .shell { display: block; } .side { display: none; } }
+label.check input, .ship label.check input { width: auto; flex: none; }

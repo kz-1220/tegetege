@@ -47,7 +47,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               const c = cname.get(o.customerId);
               return (
                 <tr key={o.id}>
-                  <td><a href={`/admin/orders/${o.id}`}>{o.orderNo}</a> <Sample on={o.sample} /></td>
+                  <td><a href={`/admin/orders/${o.id}`}>{o.orderNo}</a> {o.kind === "試飲" && <span className="badge b-sample">試飲</span>} <Sample on={o.sample} /></td>
                   <td>{formatJa(o.createdAt.slice(0, 10))}</td>
                   <td>{c?.storeName ?? "—"}</td>
                   <td>{itemsText(o.items)}</td>

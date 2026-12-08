@@ -19,10 +19,36 @@ export const ROUTE_LABEL: Record<Route, string> = { TT: "TT直送", KURA: "酒�
 
 export interface OrderItem { product: ProductCode; quantity: number } // quantity in bottles
 
+/** 店舗（配送先・LP掲載の単位） */
+export interface Shop {
+  id: string;
+  name: string;
+  postalCode: string;
+  prefecture: string;
+  address: string; // 都道府県より後
+  phone: string;
+  isDelivery: boolean;
+  /** LP掲載への同意（お客様） */
+  listingConsent: boolean;
+  /** 掲載中（管理者が切替） */
+  listed: boolean;
+}
+
+/** 取引先（会社）。storeName/address/postalCode/phone は旧データ互換（代表店舗の値） */
 export interface Customer {
   id: string;
   lineUserId: string | null;
-  storeName: string;
+  storeName: string; // 会社名
+  companyKana: string;
+  representative: string;
+  contactEmail: string;
+  billingEmail: string;
+  invoiceRegNo: string;
+  monthlyVolume: number; // 720ml換算 本/月
+  shops: Shop[];
+  termsAgreedAt: string | null;
+  tastingEnabled: boolean;
+  tastingOrderId: string | null;
   contactName: string;
   phone: string;
   postalCode: string;
@@ -41,10 +67,13 @@ export interface Customer {
   createdAt: string;
 }
 
+export type OrderKind = "通常" | "試飲";
 export interface Order {
   id: string;
   orderNo: string; // 納品書番号として利用
+  kind: OrderKind;
   customerId: string;
+  shopId: string | null;
   items: OrderItem[];
   desiredDate: string | null; // YYYY-MM-DD
   estimatedDate: string | null;
@@ -107,6 +136,17 @@ export interface Settings {
   priceByProduct: Record<ProductCode, number>; // 税抜単価（円）
   bottlesPerCase: Record<ProductCode, number>;
   taxRate: number; // 0.1
+  tastingEnabled: boolean;
+  tastingItems: OrderItem[];
+  termsUrl: string;
+  publicStoresShowAddress: boolean;
+  realisationRate: number; // 月間取引予定数の実現率
+  safetyStock: number; // 720ml換算本数
+  productionLeadMonths: number;
+  minBatchBottles: number;
+  takeBackMonths: number;
+  takeBackWarnDays: number;
+  forecastPublishedAt: string | null;
   discountMinCases: number; // この数以上で割引（ケース換算）
   discountRate: number; // 0.1
   ttShippingFee: number; // 税抜
@@ -128,7 +168,7 @@ export interface Settings {
 export interface OutboxMessage {
   id: string;
   to: string;
-  kind: "reply" | "push" | "incoming" | "admin";
+  kind: "reply" | "push" | "incoming" | "admin" | "mail";
   text: string;
   flex?: unknown;
   createdAt: string;
@@ -157,3 +197,24 @@ export interface BankTransaction {
   sample?: boolean;
   createdAt: string;
 }
+
+export type BatchStatus = "計画中" | "酒造へ発注済" | "仕込み中" | "完成・保管中" | "引取完了";
+export const BATCH_STATUSES: BatchStatus[] = ["計画中", "酒造へ発注済", "仕込み中", "完成・保管中", "引取完了"];
+/** 仕込み（原酒のバッチ）。数量は720ml換算本数 */
+export interface Batch {
+  id: string;
+  batchNo: string;
+  plannedDate: string; // 仕込み予定日
+  expectedCompletion: string; // 完成予定日
+  bottles: number;
+  status: BatchStatus;
+  completedOn: string | null;
+  takeBackDeadline: string | null; // 完成 + takeBackMonths
+  remaining: number;
+  orderIssuedAt: string | null; // 仕込み発注（書面）発行日
+  kuraAcceptedAt: string | null;
+  note: string;
+  sample?: boolean;
+}
+/** 720ml換算（容量比） */
+export const EQ720: Record<ProductCode, number> = { "720": 1, "1800": 2.5 };

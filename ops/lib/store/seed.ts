@@ -2,27 +2,45 @@ import type { Customer, Order, OrderItem, Route, OrderStatus, ShippingInstructio
 import { DEFAULT_SETTINGS } from "../settings";
 import { addDays, addMonths, todayJST } from "../dates";
 import { computePricing } from "../pricing";
+import { prefectureOf } from "../routing";
 import { PAID_STATUSES } from "../types";
 import type { MemoryData } from "./memory";
 
 /** デモ用サンプルデータ（すべて架空。画面上は「サンプル」と表示） */
 export function seedData(today = todayJST()): MemoryData {
-  const s = { ...DEFAULT_SETTINGS };
+  const s = { ...DEFAULT_SETTINGS, forecastPublishedAt: addDays(today, -8) + "T18:00:00+09:00" };
   const created = addDays(today, -40) + "T09:00:00+09:00";
   const cust = (id: string, storeName: string, kanaName: string, contactName: string, phone: string, postalCode: string, address: string,
-    usual: OrderItem[], approved = true, virtualAccount: string | null = null): Customer => ({
-    id, lineUserId: `U-sample-${id}`, storeName: `${storeName}（サンプル）`, kanaName, contactName, phone, postalCode, address,
-    isBusiness: true, isAdultConfirmed: true, approved, usualItems: usual, virtualAccount, stripeCustomerId: null,
-    note: "", sample: true, createdAt: created,
-  });
+    usual: OrderItem[], approved = true, virtualAccount: string | null = null, monthlyVolume = 24, listed = false): Customer => {
+    const pref = prefectureOf(address) ?? "";
+    return {
+      id, lineUserId: `U-sample-${id}`, storeName: `${storeName}（サンプル）`, kanaName, contactName, phone, postalCode, address,
+      isBusiness: true, isAdultConfirmed: true, approved, usualItems: usual, virtualAccount, stripeCustomerId: null,
+      companyKana: kanaName, representative: contactName, contactEmail: `${id}@example.com`, billingEmail: `${id}@example.com`,
+      invoiceRegNo: "", monthlyVolume, termsAgreedAt: created, tastingEnabled: true, tastingOrderId: approved ? "done" : null,
+      shops: [{ id: `${id}-s1`, name: storeName, postalCode, prefecture: pref, address: address.slice(pref.length), phone,
+        isDelivery: true, listingConsent: listed, listed }],
+      note: "", sample: true, createdAt: created,
+    };
+  };
   const customers: Customer[] = [
-    cust("c1", "居酒屋 てげてげ亭", "テゲテゲテイ", "山田 太郎", "06-6000-0001", "530-0001", "大阪府大阪市北区梅田1-1-1", [{ product: "720", quantity: 6 }]),
+    cust("c1", "居酒屋 てげてげ亭", "テゲテゲテイ", "山田 太郎", "06-6000-0001", "530-0001", "大阪府大阪市北区梅田1-1-1", [{ product: "720", quantity: 6 }], true, null, 24, true),
     cust("c2", "炭火焼 なにわ", "スミビヤキナニワ", "佐藤 花子", "06-6000-0002", "542-0076", "大阪府大阪市中央区難波2-2-2", [{ product: "720", quantity: 12 }]),
-    cust("c3", "割烹 堺すじ", "カツポウサカイスジ", "鈴木 一郎", "072-000-0003", "590-0014", "大阪府堺市堺区田出井町3-3", [{ product: "1800", quantity: 6 }]),
+    cust("c3", "割烹 堺すじ", "カツポウサカイスジ", "鈴木 一郎", "072-000-0003", "590-0014", "大阪府堺市堺区田出井町3-3", [{ product: "1800", quantity: 6 }], true, null, 12),
     cust("c4", "京の酒場 ゆるり", "キヨウノサカバユルリ", "高橋 次郎", "075-000-0004", "600-8216", "京都府京都市下京区東塩小路町4-4", [{ product: "720", quantity: 6 }]),
-    cust("c5", "日本酒バル 恵比寿", "ニホンシユバルエビス", "田中 美咲", "03-0000-0005", "150-0013", "東京都渋谷区恵比寿5-5-5", [{ product: "720", quantity: 12 }], true, "3001005"),
+    cust("c5", "日本酒バル 恵比寿", "ニホンシユバルエビス", "田中 美咲", "03-0000-0005", "150-0013", "東京都渋谷区恵比寿5-5-5", [{ product: "720", quantity: 12 }], true, "3001005", 900),
     cust("c6", "鉄板 たこ八", "テツパンタコハチ", "伊藤 健", "06-6000-0006", "556-0011", "大阪府大阪市浪速区難波中6-6", [{ product: "720", quantity: 6 }], false),
   ];
+  // 複数店舗の例: 炭火焼 なにわ（難波店・梅田店）
+  const c2 = customers.find((c) => c.id === "c2")!;
+  c2.storeName = "株式会社なにわ炭火（サンプル）";
+  c2.monthlyVolume = 240;
+  c2.shops = [
+    { ...c2.shops[0], name: "炭火焼 なにわ 難波店", listingConsent: true, listed: true },
+    { id: "c2-s2", name: "炭火焼 なにわ 梅田店", postalCode: "530-0012", prefecture: "大阪府", address: "大阪市北区芝田2-2-2",
+      phone: "06-6000-0022", isDelivery: true, listingConsent: true, listed: false },
+  ];
+  customers.find((c) => c.id === "c6")!.tastingEnabled = true;
 
   const orders: Order[] = [];
   const instructions: ShippingInstruction[] = [];
@@ -38,7 +56,7 @@ export function seedData(today = todayJST()): MemoryData {
     const p = computePricing(items, route, s);
     const paid = PAID_STATUSES.includes(status);
     const o: Order = {
-      id: `o${seq}`, orderNo: `TT-${createdDate.replace(/-/g, "").slice(2)}-${String(seq).padStart(3, "0")}`,
+      id: `o${seq}`, kind: "通常", shopId: c.shops[0].id, orderNo: `TT-${createdDate.replace(/-/g, "").slice(2)}-${String(seq).padStart(3, "0")}`,
       customerId, items, desiredDate: desired, estimatedDate: est, route, routeOverridden: false, status,
       stockReserved: route === "TT" && ["入金待ち", "入金確認済", "出荷待ち", "発送済み", "納品済み"].includes(status),
       subtotal: p.subtotal, discount: p.discount, shippingFee: p.shippingFee, tax: p.tax, total: p.total,
@@ -91,6 +109,14 @@ export function seedData(today = todayJST()): MemoryData {
     forecast,
     outbox: [],
     transactions: [],
+    batches: [
+      { id: "b1", batchNo: "B-2026-01", plannedDate: addDays(today, -400), expectedCompletion: addDays(today, -310), bottles: 1200, status: "完成・保管中",
+        completedOn: addDays(today, -310), takeBackDeadline: addDays(today, 55), remaining: 280, orderIssuedAt: addDays(today, -400), kuraAcceptedAt: addDays(today, -398), note: "初回ロット（サンプル）", sample: true },
+      { id: "b2", batchNo: "B-2026-02", plannedDate: addDays(today, -150), expectedCompletion: addDays(today, -60), bottles: 1000, status: "完成・保管中",
+        completedOn: addDays(today, -60), takeBackDeadline: addDays(today, 305), remaining: 1000, orderIssuedAt: addDays(today, -150), kuraAcceptedAt: addDays(today, -149), note: "（サンプル）", sample: true },
+      { id: "b3", batchNo: "B-2026-03", plannedDate: addDays(today, -30), expectedCompletion: addDays(today, 60), bottles: 1000, status: "仕込み中",
+        completedOn: null, takeBackDeadline: null, remaining: 0, orderIssuedAt: addDays(today, -40), kuraAcceptedAt: addDays(today, -38), note: "（サンプル）", sample: true },
+    ],
   };
 }
 

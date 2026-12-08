@@ -1,13 +1,18 @@
 import type { Customer, Order, OrderItem, OrderStatus, ProductCode, Route, Settings, ShippingInstruction } from "./types";
-import { ROUTE_LABEL } from "./types";
+import { ROUTE_LABEL, EQ720 } from "./types";
 import type { Store } from "./store/types";
-import { decideRoute, paymentSchedule } from "./routing";
+import { decideRoute, estimateDate, paymentSchedule } from "./routing";
+const estimateDateFor = (r: Route, today: string, s: Settings) => estimateDate(r, today, null, s);
 import { fitsInStock, stockLevels, type StockLevel } from "./stock";
 import { computePricing, yen } from "./pricing";
 import { assertTransition } from "./status";
 import { formatJa, todayJST } from "./dates";
 import { parseOrder } from "./parser";
-import { orderFlex, registrationConfirmFlex } from "./flex";
+import { orderFlex, registrationLinkFlex, shopSelectFlex } from "./flex";
+import { deliveryShops, findShopInText, fullAddress, shipToLabel, shipToShop } from "./shops";
+import { sendMail } from "./mail";
+import { invoiceEmail } from "./invoice-mail";
+import { registerUrl } from "./regtoken";
 import { push, reply, type LineMessage } from "./line";
 import { AGE_NOTICE } from "./settings";
 import { providerOf } from "./payments/provider";
@@ -19,9 +24,7 @@ const now = () => new Date().toISOString();
 export const LICENSE_MESSAGE =
   "お問い合わせありがとうございます。TEGETEGEの業務用ご注文は、酒類販売業免許の取得後、2027年3月に受付開始予定です。開始の際はこちらのLINEでお知らせします。\n" + AGE_NOTICE;
 export const REGISTRATION_PROMPT =
-  "TEGETEGE業務用LINEです。ご注文の前にお取引登録をお願いします。\n" +
-  "以下の形式でお送りください（飲食店などの事業者様のみ、ご注文者は20歳以上の方に限ります）。\n\n" +
-  "登録\n店名：\n店名カナ：（お振込名義）\n住所：〒\n電話：\nご担当：";
+  "TEGETEGE業務用LINEです。ご注文の前にお取引登録（飲食店などの事業者様のみ・ご注文者は20歳以上）をお願いします。下のボタンから登録フォームを開いてください。";
 
 /** 承認時の振り分け結果（純粋関数）。TTは在庫を引き当てて入金待ち、不足なら要確認。酒造は入金待ち */
 export function confirmOutcome(route: Route, items: OrderItem[], levels: Record<ProductCode, StockLevel>):
@@ -50,7 +53,12 @@ async function ensureInstruction(store: Store, o: Order, c: Customer) {
   const existing = await store.getInstructionByOrder(o.id);
   const si: ShippingInstruction = {
     id: existing?.id ?? crypto.randomUUID(), orderId: o.id, deliveryNoteRef: o.orderNo,
-    shipToName: c.storeName, shipToAddress: `〒${c.postalCode} ${c.address}`, shipToPhone: c.phone,
+    ...(() => {
+      const shop = shipToShop(c, o);
+      return shop
+        ? { shipToName: shipToLabel(c, shop), shipToAddress: `〒${shop.postalCode} ${fullAddress(shop)}`, shipToPhone: shop.phone || c.phone }
+        : { shipToName: c.storeName, shipToAddress: `〒${c.postalCode} ${c.address}`, shipToPhone: c.phone };
+    })(),
     items: o.items, requestedDate: o.estimatedDate, status: "未発送", shippedOn: null, trackingNo: null,
     createdAt: existing?.createdAt ?? now(), sample: o.sample,
   };
@@ -81,6 +89,9 @@ export async function requestPayment(store: Store, order: Order, customer: Custo
   next = { ...next, ...setup.orderPatch };
   if (setup.customerPatch) await store.saveCustomer({ ...customer, ...setup.customerPatch });
   await store.saveOrder(next);
+  if (customer.billingEmail && next.total > 0) {
+    await sendMail(store, invoiceEmail(next, { ...customer, ...setup.customerPatch }, s, setup.bankText, setup.needsRef));
+  }
   const lines = [
     `ご注文を承りました（${next.orderNo}・${ROUTE_LABEL[next.route]}）。`,
     "",
@@ -93,6 +104,7 @@ export async function requestPayment(store: Store, order: Order, customer: Custo
     next.route === "KURA" ? "ご入金確認後、蔵元から直送します。発送日が決まり次第お知らせします。" : "ご入金確認後に発送します。",
     "※前払い（銀行振込）です。振込手数料はお客様負担でお願いします。",
     `請求書: ${invoiceUrl(next.id)}`,
+    customer.billingEmail ? `（請求書は ${customer.billingEmail} にもメールでお送りしました）` : "",
     AGE_NOTICE,
   ].filter((l) => l !== "");
   return { order: next, message: lines.join("\n") };
@@ -106,10 +118,8 @@ export async function handleText(store: Store, lineUserId: string, body: string,
   const customer = await store.getCustomerByLine(lineUserId);
   const trimmed = body.trim();
 
-  if (/^登録/.test(trimmed)) return handleRegistration(store, lineUserId, trimmed, replyToken, customer);
-  if (!customer) return reply(store, lineUserId, replyToken, [text(REGISTRATION_PROMPT)]);
-  if (!customer.isBusiness || !customer.isAdultConfirmed)
-    return reply(store, lineUserId, replyToken, [registrationConfirmFlex(customer)]);
+  if (!customer || !customer.isBusiness || !customer.isAdultConfirmed)
+    return reply(store, lineUserId, replyToken, [registrationLinkFlex(REGISTRATION_PROMPT, registerUrl(lineUserId))]);
   if (!customer.approved)
     return reply(store, lineUserId, replyToken, [text("お取引登録の確認中です。承認が完了しましたらこちらでお知らせします。")]);
   if (!s.salesEnabled && !opt.bypassSalesGate) return reply(store, lineUserId, replyToken, [text(LICENSE_MESSAGE)]);
@@ -127,34 +137,27 @@ export async function handleText(store: Store, lineUserId: string, body: string,
     return reply(store, lineUserId, replyToken, [text(
       "ご注文内容を読み取れませんでした。お手数ですが、例のように送ってください。\n例:「720を6本、来週金曜までに」「1800を2ケース」\n" + AGE_NOTICE)]);
   }
-  const route = decideRoute(items, customer.address, s);
+  const shops = deliveryShops(customer);
+  const shop = shops.length <= 1 ? shops[0] ?? null : findShopInText(customer, trimmed);
+  const route = decideRoute(items, shop ? fullAddress(shop) : customer.address, s);
   const base: Order = {
-    id: crypto.randomUUID(), orderNo: await store.nextOrderNo(today), customerId: customer.id, items,
+    id: crypto.randomUUID(), orderNo: await store.nextOrderNo(today), kind: "通常", customerId: customer.id, shopId: shop?.id ?? null, items,
     desiredDate: parsed.desiredDate, estimatedDate: null, route, routeOverridden: false, status: "下書き",
     stockReserved: false, subtotal: 0, discount: 0, shippingFee: 0, tax: 0, total: 0, payRef: "",
     paymentDeadline: null, paidAmount: 0, paidAt: null, reminderSentAt: null, stripePaymentIntentId: null,
     sourceText: trimmed, parser: parsed.parser, shipDate: null, trackingNo: null, adminNote: "", createdAt: now(), updatedAt: now(),
   };
+  if (!shop) {
+    // 複数店舗で配送先が分からない → 店舗を選んでもらう（下書きのまま）
+    const draft = priced(base, s, today);
+    await store.saveOrder(draft);
+    await reply(store, lineUserId, replyToken, [shopSelectFlex(draft, customer)]);
+    return draft;
+  }
   const order = { ...priced(base, s, today), status: "承認待ち" as OrderStatus };
   await store.saveOrder(order);
   await reply(store, lineUserId, replyToken, [orderFlex(order, customer, s, paymentSchedule(route, today, parsed.desiredDate, s).adjusted)]);
   return order;
-}
-
-async function handleRegistration(store: Store, lineUserId: string, body: string, replyToken: string | null, existing: Customer | null) {
-  if (existing?.approved) return reply(store, lineUserId, replyToken, [text("すでにお取引登録済みです。ご注文内容をそのままお送りください。")]);
-  const pick = (label: RegExp) => body.match(new RegExp(`${label.source}\\s*[：:]\\s*(.+)`))?.[1]?.trim() ?? "";
-  const storeName = pick(/店名(?!カナ)/), kana = pick(/店名カナ|カナ/), addrRaw = pick(/住所/), phone = pick(/電話/), contact = pick(/(?:ご?担当|担当者)/);
-  if (!storeName || !addrRaw || !phone) return reply(store, lineUserId, replyToken, [text("店名・住所・電話が読み取れませんでした。\n\n" + REGISTRATION_PROMPT)]);
-  const pm = addrRaw.match(/〒?\s*(\d{3}-?\d{4})\s*(.*)/);
-  const c: Customer = {
-    id: existing?.id ?? crypto.randomUUID(), lineUserId, storeName, contactName: contact, phone,
-    postalCode: pm ? pm[1] : "", address: pm ? pm[2] : addrRaw, isBusiness: false, isAdultConfirmed: false,
-    approved: false, usualItems: [], kanaName: kana, virtualAccount: null, stripeCustomerId: null, note: "",
-    createdAt: existing?.createdAt ?? now(),
-  };
-  await store.saveCustomer(c);
-  return reply(store, lineUserId, replyToken, [registrationConfirmFlex(c)]);
 }
 
 /** postback（承認・修正・登録確認） */
@@ -162,16 +165,21 @@ export async function handlePostback(store: Store, lineUserId: string, data: str
   const params = new URLSearchParams(data);
   const action = params.get("action");
   const customer = await store.getCustomerByLine(lineUserId);
-  if (!customer) return reply(store, lineUserId, replyToken, [text(REGISTRATION_PROMPT)]);
+  if (!customer) return reply(store, lineUserId, replyToken, [registrationLinkFlex(REGISTRATION_PROMPT, registerUrl(lineUserId))]);
 
-  if (action === "register_confirm") {
-    await store.saveCustomer({ ...customer, isBusiness: true, isAdultConfirmed: true });
-    return reply(store, lineUserId, replyToken, [text("お取引登録の申請を受け付けました。確認後、こちらでお知らせします。")]);
-  }
   const s = await store.getSettings();
   if (!s.salesEnabled && !opt.bypassSalesGate) return reply(store, lineUserId, replyToken, [text(LICENSE_MESSAGE)]);
   const order = await store.getOrder(params.get("order") ?? "");
   if (!order || order.customerId !== customer.id) return reply(store, lineUserId, replyToken, [text("該当するご注文が見つかりません。")]);
+  if (action === "shop" && order.status === "下書き") {
+    const shop = deliveryShops(customer).find((x) => x.id === params.get("shop"));
+    if (!shop) return reply(store, lineUserId, replyToken, [text("店舗が見つかりません。")]);
+    const today = todayJST();
+    const routed = { ...order, shopId: shop.id, route: decideRoute(order.items, fullAddress(shop), s) };
+    const next = { ...priced(routed, s, today), status: "承認待ち" as OrderStatus, updatedAt: now() };
+    await store.saveOrder(next);
+    return reply(store, lineUserId, replyToken, [orderFlex(next, customer, s, paymentSchedule(next.route, today, next.desiredDate, s).adjusted)]);
+  }
   if (order.status !== "承認待ち") return reply(store, lineUserId, replyToken, [text(`このご注文（${order.orderNo}）はすでに「${order.status}」です。`)]);
 
   if (action === "fix") {
@@ -340,17 +348,51 @@ export async function kuraMarkShipped(store: Store, instructionId: string, shipD
   const si = (await kuraVisibleInstructions(store)).find((i) => i.id === instructionId);
   if (!si || si.status !== "未発送") throw new Error("この出荷指示は発送登録できません");
   await store.saveInstruction({ ...si, status: "発送済み", shippedOn: shipDate, trackingNo });
+  const { consumeForBottling } = await import("./production-service");
+  await consumeForBottling(store, si.items.reduce((x, i) => x + i.quantity * EQ720[i.product], 0), `出荷 ${si.deliveryNoteRef}`);
   const o = await store.getOrder(si.orderId);
   if (o && o.status !== "発送済み") await markShipped(store, o.id, shipDate, trackingNo);
 }
 
+/** 取引承認: ウェルカムメッセージ＋試飲用ボトル（初回無料）を自動手配 */
 export async function approveCustomer(store: Store, id: string) {
   const c = await store.getCustomer(id);
   if (!c) throw new Error("顧客が見つかりません");
-  await store.saveCustomer({ ...c, approved: true });
+  if (!c.isBusiness || !c.isAdultConfirmed) throw new Error("事業者・20歳以上の確認が済んでいません");
   const s = await store.getSettings();
+  let approved: Customer = { ...c, approved: true };
+  await store.saveCustomer(approved);
+  let tastingNote = "";
+  if (s.tastingEnabled && approved.tastingEnabled && !approved.tastingOrderId && s.tastingItems.some((i) => i.quantity > 0)) {
+    const t = await createTastingOrder(store, approved, s);
+    approved = { ...approved, tastingOrderId: t.id };
+    await store.saveCustomer(approved);
+    tastingNote = `\nお取引開始の記念に、試飲用ボトル（${t.items.map((i) => `${i.product}ml×${i.quantity}本`).join("、")}）を無料でお送りします（お届け予定 ${formatJa(t.estimatedDate)}）。`;
+  }
   await push(store, c.lineUserId, [text(
-    s.salesEnabled
-      ? `${c.storeName} 様、お取引登録が完了しました。ご注文はこちらのLINEに「720を6本、来週金曜までに」のようにお送りください。\n${AGE_NOTICE}`
-      : `${c.storeName} 様、お取引登録が完了しました。ご注文の受付は2027年3月開始予定です。開始時にお知らせします。\n${AGE_NOTICE}`)]);
+    `${c.storeName} 様、お取引登録を承認しました。TEGETEGEをよろしくお願いいたします。` + tastingNote + "\n" +
+    (s.salesEnabled
+      ? "ご注文はこちらのLINEに「720を6本、来週金曜までに」のようにお送りください。"
+      : "ご注文の受付は2027年3月開始予定です。開始時にお知らせします。") + "\n" + AGE_NOTICE)]);
+}
+
+/** 試飲用（0円・入金済扱い）注文。通常と同じルールで振り分け、酒造なら出荷指示を作成 */
+export async function createTastingOrder(store: Store, c: Customer, s: Settings): Promise<Order> {
+  const today = todayJST();
+  const shop = shipToShop(c, null);
+  const items = s.tastingItems.filter((i) => i.quantity > 0);
+  let route = decideRoute(items, shop ? fullAddress(shop) : c.address, s);
+  const levels = await levelsFor(store);
+  const reserve = route === "TT" && fitsInStock(items, levels);
+  if (route === "TT" && !reserve) route = "KURA"; // TT在庫がなければ蔵から
+  const o: Order = {
+    id: crypto.randomUUID(), orderNo: await store.nextOrderNo(today), kind: "試飲", customerId: c.id, shopId: shop?.id ?? null,
+    items, desiredDate: null, estimatedDate: estimateDateFor(route, today, s), route, routeOverridden: false, status: "入金確認済",
+    stockReserved: reserve, subtotal: 0, discount: 0, shippingFee: 0, tax: 0, total: 0, payRef: "", paymentDeadline: null,
+    paidAmount: 0, paidAt: now(), reminderSentAt: null, stripePaymentIntentId: null, sourceText: "（取引承認時の試飲用ボトル・無償）",
+    parser: "manual", shipDate: null, trackingNo: null, adminNote: "試飲用・初回無料（事業者向けサンプル）", createdAt: now(), updatedAt: now(),
+  };
+  await store.saveOrder(o);
+  if (route === "KURA") await ensureInstruction(store, o, c);
+  return o;
 }

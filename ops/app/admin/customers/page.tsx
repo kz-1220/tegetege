@@ -1,33 +1,37 @@
 import { getStore } from "@/lib/store";
-import { prefectureOf } from "@/lib/routing";
+import { fullAddress } from "@/lib/shops";
+import { formatJa } from "@/lib/dates";
 import { Sample, ErrorBox, itemsText } from "../../ui";
-import { approveCustomerAction, saveCustomerAction } from "../../actions";
+import { approveCustomerAction, saveCustomerAction, toggleTastingAction, toggleListedAction } from "../../actions";
 
 export default async function Customers({ searchParams }: { searchParams: Promise<{ error?: string; edit?: string }> }) {
   const { error, edit } = await searchParams;
-  const customers = await getStore().listCustomers();
+  const store = getStore();
+  const [customers, s] = await Promise.all([store.listCustomers(), store.getSettings()]);
   const pending = customers.filter((c) => !c.approved);
   const editing = customers.find((c) => c.id === edit);
   const q = (p: "720" | "1800") => editing?.usualItems.find((i) => i.product === p)?.quantity ?? 0;
+  const I = (name: string, label: string, v: string | number) => (
+    <label key={name}>{label}<input name={name} defaultValue={v} style={{ width: "100%" }} /></label>
+  );
   return (
     <>
-      <h1>顧客</h1>
+      <h1>取引先</h1>
       <ErrorBox error={error} />
-      {pending.length > 0 && <div className="notice">承認待ちの登録申請が {pending.length} 件あります。</div>}
+      {pending.length > 0 && <div className="notice">審査中の取引登録が {pending.length} 件あります。承認すると取引開始のLINEが届き、{s.tastingEnabled ? "試飲用ボトルが自動手配されます。" : "（試飲ボトル送付は設定でオフ）"}</div>}
       {editing && (
         <form action={saveCustomerAction} className="card">
           <h2 style={{ marginTop: 0 }}>編集: {editing.storeName}</h2>
           <input type="hidden" name="id" value={editing.id} />
-          <div className="grid cols-2">
-            <label>店名<input name="storeName" defaultValue={editing.storeName} style={{ width: "100%" }} /></label>
-            <label>ご担当<input name="contactName" defaultValue={editing.contactName} style={{ width: "100%" }} /></label>
-            <label>電話<input name="phone" defaultValue={editing.phone} style={{ width: "100%" }} /></label>
-            <label>郵便番号<input name="postalCode" defaultValue={editing.postalCode} style={{ width: "100%" }} /></label>
-            <label>振込名義カナ（照合用）<input name="kanaName" defaultValue={editing.kanaName} style={{ width: "100%" }} /></label>
-            <label>バーチャル口座番号<input name="virtualAccount" defaultValue={editing.virtualAccount ?? ""} style={{ width: "100%" }} /></label>
+          <div className="grid cols-4">
+            {I("storeName", "会社名", editing.storeName)}{I("companyKana", "会社名カナ", editing.companyKana)}
+            {I("representative", "代表者", editing.representative)}{I("contactName", "担当者", editing.contactName)}
+            {I("phone", "担当者電話", editing.phone)}{I("contactEmail", "担当者メール", editing.contactEmail)}
+            {I("billingEmail", "請求書送付先メール", editing.billingEmail)}{I("invoiceRegNo", "登録番号（T+13桁）", editing.invoiceRegNo)}
+            {I("kanaName", "振込名義カナ（照合用）", editing.kanaName)}{I("virtualAccount", "バーチャル口座番号", editing.virtualAccount ?? "")}
+            {I("monthlyVolume", "月間取引予定数（本）", editing.monthlyVolume)}
           </div>
-          <div className="field"><label>住所（都道府県から）<input name="address" defaultValue={editing.address} style={{ width: "100%" }} /></label></div>
-          <div className="inline field">
+          <div className="inline field" style={{ marginTop: 8 }}>
             <label>いつもの 720ml（本）<input type="number" name="u720" min={0} defaultValue={q("720")} style={{ width: 90 }} /></label>
             <label>いつもの 1,800ml（本）<input type="number" name="u1800" min={0} defaultValue={q("1800")} style={{ width: 90 }} /></label>
           </div>
@@ -35,30 +39,47 @@ export default async function Customers({ searchParams }: { searchParams: Promis
           <button>保存</button> <a className="btn secondary" href="/admin/customers">閉じる</a>
         </form>
       )}
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>店名</th><th>住所</th><th>連絡先</th><th>いつもの</th><th>確認事項</th><th>状態</th><th></th></tr></thead>
-          <tbody>
-            {customers.map((c) => (
-              <tr key={c.id}>
-                <td>{c.storeName} <Sample on={c.sample} /><br /><span className="small muted">{c.kanaName}{c.virtualAccount && ` ／ 口座 ${c.virtualAccount}`}</span></td>
-                <td>〒{c.postalCode} {c.address}<br /><span className="small muted">{prefectureOf(c.address) ?? "都道府県不明"}</span></td>
-                <td>{c.phone}<br /><span className="small muted">{c.contactName}</span></td>
-                <td className="small">{c.usualItems.length ? itemsText(c.usualItems) : "—"}</td>
-                <td className="small">{c.isBusiness ? "✓ 事業者" : "✗ 事業者未確認"}<br />{c.isAdultConfirmed ? "✓ 20歳以上" : "✗ 年齢未確認"}</td>
-                <td>{c.approved ? <span className="badge b-入金確認済">承認済み</span> : <span className="badge b-承認待ち">審査中</span>}</td>
-                <td style={{ whiteSpace: "nowrap" }}>
-                  {!c.approved && c.isBusiness && c.isAdultConfirmed && (
-                    <form action={approveCustomerAction} style={{ display: "inline" }}><input type="hidden" name="id" value={c.id} /><button>承認</button></form>
-                  )}{" "}
-                  <a className="btn secondary" href={`/admin/customers?edit=${c.id}`}>編集</a>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="small muted">新規顧客はLINEで「登録」から始まるメッセージを送り、事業者・20歳以上の確認ボタンを押すと申請されます。</p>
+      {customers.sort((a, b) => Number(a.approved) - Number(b.approved)).map((c) => (
+        <div className="card" key={c.id}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <div>
+              <b style={{ fontSize: 16 }}>{c.storeName}</b> <Sample on={c.sample} />{" "}
+              {c.approved ? <span className="badge b-入金確認済">取引承認済</span> : <span className="badge b-承認待ち">審査中</span>}
+              <div className="small muted">{c.companyKana} ／ 代表 {c.representative} ／ 担当 {c.contactName}（{c.phone}・{c.contactEmail}）</div>
+              <div className="small">請求書: {c.billingEmail || "—"} ／ 登録番号: {c.invoiceRegNo || "なし"} ／ 振込名義: {c.kanaName}{c.virtualAccount && ` ／ 口座 ${c.virtualAccount}`}</div>
+              <div className="small">月間予定 {c.monthlyVolume}本 ／ いつもの: {c.usualItems.length ? itemsText(c.usualItems) : "—"} ／
+                確認: {c.isBusiness ? "事業者✓" : "事業者✗"} {c.isAdultConfirmed ? "20歳以上✓" : "20歳以上✗"} {c.termsAgreedAt && `取引条件同意 ${formatJa(c.termsAgreedAt.slice(0, 10))}`}</div>
+            </div>
+            <div style={{ display: "flex", gap: 6, alignItems: "flex-start", flexWrap: "wrap" }}>
+              {!c.approved && c.isBusiness && c.isAdultConfirmed && (
+                <form action={approveCustomerAction}><input type="hidden" name="id" value={c.id} /><button>取引承認</button></form>
+              )}
+              <form action={toggleTastingAction}><input type="hidden" name="id" value={c.id} />
+                <button className="secondary" disabled={!!c.tastingOrderId}>
+                  試飲ボトル: {c.tastingOrderId ? "送付済" : c.tastingEnabled ? "送る" : "送らない"}
+                </button></form>
+              <a className="btn secondary" href={`/admin/customers?edit=${c.id}`}>編集</a>
+            </div>
+          </div>
+          <div className="table-wrap" style={{ marginTop: 8 }}>
+            <table>
+              <thead><tr><th>店舗</th><th>住所</th><th>電話</th><th>配送先</th><th>LP掲載</th></tr></thead>
+              <tbody>{c.shops.map((sh) => (
+                <tr key={sh.id}>
+                  <td>{sh.name}</td><td>〒{sh.postalCode} {fullAddress(sh)}</td><td>{sh.phone}</td><td>{sh.isDelivery ? "✓" : "—"}</td>
+                  <td>
+                    {sh.listingConsent ? (
+                      <form action={toggleListedAction} className="inline"><input type="hidden" name="id" value={c.id} /><input type="hidden" name="shopId" value={sh.id} />
+                        <button className={sh.listed ? "" : "secondary"} disabled={!c.approved}>{sh.listed ? "掲載中" : "未掲載"}</button></form>
+                    ) : <span className="small muted">同意なし</span>}
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+      <p className="small muted">新規の取引先は、LINEで話しかけると届く登録フォーム（/register）から申請されます。LP掲載中の店舗は <a href="/api/public/stores">/api/public/stores</a> で公開されます。</p>
     </>
   );
 }

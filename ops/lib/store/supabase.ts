@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
-  BankTransaction, Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt,
+  BankTransaction, Batch, Customer, Shop, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt,
 } from "../types";
 import { DEFAULT_SETTINGS } from "../settings";
 import type { Store } from "./types";
@@ -20,19 +20,31 @@ function check<T>(r: { data: T; error: { message: string } | null }): T {
   return r.data;
 }
 
+const toShop = (r: Row): Shop => ({
+  id: r.id, name: r.name, postalCode: r.postal_code, prefecture: r.prefecture, address: r.address, phone: r.phone,
+  isDelivery: r.is_delivery, listingConsent: r.listing_consent, listed: r.listed,
+});
 const toCustomer = (r: Row): Customer => ({
+  companyKana: r.company_kana ?? "", representative: r.representative ?? "", contactEmail: r.contact_email ?? "",
+  billingEmail: r.billing_email ?? "", invoiceRegNo: r.invoice_reg_no ?? "", monthlyVolume: r.monthly_volume ?? 0,
+  shops: ((r.shops ?? []) as Row[]).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map(toShop),
+  termsAgreedAt: r.terms_agreed_at, tastingEnabled: r.tasting_enabled ?? true, tastingOrderId: r.tasting_order_id,
   id: r.id, lineUserId: r.line_user_id, storeName: r.store_name, contactName: r.contact_name, phone: r.phone,
   postalCode: r.postal_code, address: r.address, isBusiness: r.is_business, isAdultConfirmed: r.is_adult_confirmed,
   approved: r.approved, usualItems: r.usual_items ?? [], kanaName: r.kana_name ?? "", virtualAccount: r.virtual_account,
   stripeCustomerId: r.stripe_customer_id, note: r.note, createdAt: r.created_at,
 });
 const fromCustomer = (c: Customer): Row => ({
+  company_kana: c.companyKana, representative: c.representative, contact_email: c.contactEmail, billing_email: c.billingEmail,
+  invoice_reg_no: c.invoiceRegNo, monthly_volume: c.monthlyVolume, terms_agreed_at: c.termsAgreedAt,
+  tasting_enabled: c.tastingEnabled, tasting_order_id: c.tastingOrderId,
   id: c.id, line_user_id: c.lineUserId, store_name: c.storeName, contact_name: c.contactName, phone: c.phone,
   postal_code: c.postalCode, address: c.address, is_business: c.isBusiness, is_adult_confirmed: c.isAdultConfirmed,
   approved: c.approved, usual_items: c.usualItems, kana_name: c.kanaName, virtual_account: c.virtualAccount,
   stripe_customer_id: c.stripeCustomerId, note: c.note,
 });
 const toOrder = (r: Row): Order => ({
+  kind: r.kind ?? "通常", shopId: r.shop_id,
   id: r.id, orderNo: r.order_no, customerId: r.customer_id, items: r.items, desiredDate: r.desired_date,
   estimatedDate: r.estimated_date, route: r.route, routeOverridden: r.route_overridden, status: r.status,
   stockReserved: r.stock_reserved, subtotal: r.subtotal, discount: r.discount, shippingFee: r.shipping_fee, tax: r.tax,
@@ -42,6 +54,7 @@ const toOrder = (r: Row): Order => ({
   adminNote: r.admin_note, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 const fromOrder = (o: Order): Row => ({
+  kind: o.kind, shop_id: o.shopId,
   id: o.id, order_no: o.orderNo, customer_id: o.customerId, items: o.items, desired_date: o.desiredDate,
   estimated_date: o.estimatedDate, route: o.route, route_overridden: o.routeOverridden, status: o.status,
   stock_reserved: o.stockReserved, subtotal: o.subtotal, discount: o.discount, shipping_fee: o.shippingFee, tax: o.tax,
@@ -73,17 +86,26 @@ export class SupabaseStore implements Store {
     check(await this.db.from("app_settings").upsert({ id: 1, value: s, updated_at: new Date().toISOString() }));
   }
   async listCustomers() {
-    return (check(await this.db.from("customers").select("*").order("created_at")) as Row[]).map(toCustomer);
+    return (check(await this.db.from("customers").select("*, shops(*)").order("created_at")) as Row[]).map(toCustomer);
   }
   async getCustomer(id: string) {
-    const r = check(await this.db.from("customers").select("*").eq("id", id).maybeSingle());
+    const r = check(await this.db.from("customers").select("*, shops(*)").eq("id", id).maybeSingle());
     return r ? toCustomer(r) : null;
   }
   async getCustomerByLine(l: string) {
-    const r = check(await this.db.from("customers").select("*").eq("line_user_id", l).maybeSingle());
+    const r = check(await this.db.from("customers").select("*, shops(*)").eq("line_user_id", l).maybeSingle());
     return r ? toCustomer(r) : null;
   }
-  async saveCustomer(c: Customer) { check(await this.db.from("customers").upsert(fromCustomer(c))); }
+  async saveCustomer(c: Customer) {
+    check(await this.db.from("customers").upsert(fromCustomer(c)));
+    if (c.shops.length) check(await this.db.from("shops").upsert(c.shops.map((s) => ({
+      id: s.id, customer_id: c.id, name: s.name, postal_code: s.postalCode, prefecture: s.prefecture, address: s.address,
+      phone: s.phone, is_delivery: s.isDelivery, listing_consent: s.listingConsent, listed: s.listed,
+    }))));
+    const ids = c.shops.map((s) => s.id);
+    const del = this.db.from("shops").delete().eq("customer_id", c.id);
+    check(await (ids.length ? del.not("id", "in", `(${ids.join(",")})`) : del));
+  }
   async listOrders() {
     return (check(await this.db.from("orders").select("*").order("created_at", { ascending: false })) as Row[]).map(toOrder);
   }
@@ -143,6 +165,20 @@ export class SupabaseStore implements Store {
     check(await this.db.from("bank_transactions").upsert({
       id: t.id, provider: t.provider, external_id: t.externalId, date: t.date, amount: t.amount, payer_name: t.payerName,
       virtual_account: t.virtualAccount, status: t.status, reason: t.reason, matched_order_ids: t.matchedOrderIds,
+    }));
+  }
+  async listBatches() {
+    return (check(await this.db.from("batches").select("*").order("planned_date")) as Row[]).map((r) => ({
+      id: r.id, batchNo: r.batch_no, plannedDate: r.planned_date, expectedCompletion: r.expected_completion, bottles: r.bottles,
+      status: r.status, completedOn: r.completed_on, takeBackDeadline: r.take_back_deadline, remaining: r.remaining,
+      orderIssuedAt: r.order_issued_at, kuraAcceptedAt: r.kura_accepted_at, note: r.note,
+    })) as Batch[];
+  }
+  async saveBatch(b: Batch) {
+    check(await this.db.from("batches").upsert({
+      id: b.id, batch_no: b.batchNo, planned_date: b.plannedDate, expected_completion: b.expectedCompletion, bottles: b.bottles,
+      status: b.status, completed_on: b.completedOn, take_back_deadline: b.takeBackDeadline, remaining: b.remaining,
+      order_issued_at: b.orderIssuedAt, kura_accepted_at: b.kuraAcceptedAt, note: b.note,
     }));
   }
   async addOutbox(m: OutboxMessage) {

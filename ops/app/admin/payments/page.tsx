@@ -4,9 +4,10 @@ import { yen } from "@/lib/pricing";
 import { providerOf } from "@/lib/payments/provider";
 import { sampleBankCsv } from "@/lib/store/seed";
 import { StatusBadge, Sample, ErrorBox } from "../../ui";
-import { uploadCsvAction, applyTxAction, dismissTxAction, runJobsAction } from "../../actions";
+import { normalizeKana } from "@/lib/payments/matching";
+import { markPaidRowAction, uploadCsvAction, applyTxAction, dismissTxAction, runJobsAction } from "../../actions";
 
-export default async function Payments({ searchParams }: { searchParams: Promise<{ error?: string; imported?: string; jobs?: string }> }) {
+export default async function Payments({ searchParams }: { searchParams: Promise<{ error?: string; imported?: string; jobs?: string; q?: string }> }) {
   const sp = await searchParams;
   const store = getStore();
   const [orders, customers, txs, s, outbox] = await Promise.all([
@@ -16,6 +17,13 @@ export default async function Payments({ searchParams }: { searchParams: Promise
   const oname = new Map(orders.map((o) => [o.id, o]));
   const unpaid = orders.filter((o) => !o.paidAt && ["入金待ち", "期限切れ", "要確認"].includes(o.status))
     .sort((a, b) => (a.paymentDeadline ?? "").localeCompare(b.paymentDeadline ?? ""));
+  const q = (sp.q ?? "").trim();
+  const qk = normalizeKana(q), qn = Number(q.normalize("NFKC").replace(/[,¥円\s]/g, ""));
+  const shown = !q ? unpaid : unpaid.filter((o) => {
+    const c = cname.get(o.customerId);
+    return (qn && (o.total === qn || o.total - o.paidAmount === qn)) || o.payRef === q || o.orderNo.includes(q)
+      || (qk && (normalizeKana(c?.kanaName ?? "").includes(qk) || normalizeKana(c?.storeName ?? "").includes(qk) || (c?.storeName ?? "").includes(q)));
+  });
   const review = txs.filter((t) => t.status === "要確認");
   const recent = txs.filter((t) => t.status !== "要確認").slice(0, 20);
   const today = todayJST();
@@ -61,10 +69,14 @@ export default async function Payments({ searchParams }: { searchParams: Promise
         </div>
       </div>
 
-      <h2>未入金の注文</h2>
+      <h2>入金待ちの注文（{unpaid.length}件）</h2>
+      <form className="inline" style={{ marginBottom: 8 }}>
+        <input name="q" defaultValue={q} placeholder="振込名義・金額・照合番号で検索" style={{ width: 280 }} />
+        <button className="secondary">検索</button>{q && <a href="/admin/payments" className="small">クリア</a>}
+      </form>
       <div className="table-wrap"><table>
-        <thead><tr><th>注文</th><th>店舗（振込名義）</th><th>照合番号</th><th className="num">請求額</th><th className="num">入金済</th><th>振込期限</th><th>状態</th></tr></thead>
-        <tbody>{unpaid.map((o) => {
+        <thead><tr><th>注文</th><th>店舗（振込名義）</th><th>照合番号</th><th className="num">請求額</th><th className="num">入金済</th><th>振込期限</th><th>状態</th><th></th></tr></thead>
+        <tbody>{shown.map((o) => {
           const c = cname.get(o.customerId);
           const late = o.paymentDeadline && o.paymentDeadline < today;
           return (
@@ -74,9 +86,10 @@ export default async function Payments({ searchParams }: { searchParams: Promise
               <td>{o.payRef}</td><td className="num">{yen(o.total)}</td><td className="num">{yen(o.paidAmount)}</td>
               <td style={{ color: late ? "var(--red)" : undefined }}>{formatJa(o.paymentDeadline)}</td>
               <td><StatusBadge s={o.status} /></td>
+              <td><form action={markPaidRowAction}><input type="hidden" name="id" value={o.id} /><button>入金確認</button></form></td>
             </tr>
           );
-        })}{!unpaid.length && <tr><td colSpan={7} className="muted">ありません</td></tr>}</tbody>
+        })}{!shown.length && <tr><td colSpan={8} className="muted">ありません</td></tr>}</tbody>
       </table></div>
 
       <h2>取り込み済みの入金</h2>

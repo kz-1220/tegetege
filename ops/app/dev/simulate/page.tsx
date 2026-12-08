@@ -39,7 +39,7 @@ export default async function Simulate({ searchParams }: { searchParams: Promise
             </label>
             <p><button>送信</button></p>
             <div className="small muted">例: {EXAMPLES.map((e) => <code key={e} style={{ marginRight: 8 }}>{e}</code>)}</div>
-            <div className="small muted" style={{ marginTop: 8 }}>新規登録の例: <code>登録 店名：〇〇 住所：〒530-0001 大阪府大阪市北区… 電話：06-… ご担当：…</code>（各項目は改行区切り）</div>
+            <div className="small muted" style={{ marginTop: 8 }}>「未登録の新しいユーザー」で送ると取引登録フォームへのリンクが届きます。複数店舗の取引先（なにわ炭火）は「梅田店に6本」のように店舗名で配送先を指定できます。</div>
           </form>
           <form action={simulatePaymentAction} className="card">
             <b>入金をシミュレート（銀行からの入金通知として自動照合）</b>

@@ -8,6 +8,9 @@ import { requireRole, TOKEN_COOKIE } from "@/lib/auth";
 import * as svc from "@/lib/orders";
 import type { OrderItem, OrderStatus, ProductCode, Route, Settings } from "@/lib/types";
 import { todayJST } from "@/lib/dates";
+import { normalizeInvoiceNo } from "@/lib/registration";
+import { EQ720 } from "@/lib/types";
+import * as prodSvc from "@/lib/production-service";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const num = (f: FormData, k: string) => Number(str(f, k) || 0);
@@ -65,9 +68,13 @@ export async function saveCustomerAction(f: FormData) {
     if (!c) throw new Error("顧客が見つかりません");
     const usual: OrderItem[] = (["720", "1800"] as ProductCode[])
       .map((p) => ({ product: p, quantity: num(f, `u${p}`) })).filter((i) => i.quantity > 0);
+    const inv = normalizeInvoiceNo(str(f, "invoiceRegNo"));
+    if (inv && !/^T\d{13}$/.test(inv)) throw new Error("登録番号は T＋13桁です");
     await store.saveCustomer({
-      ...c, kanaName: str(f, "kanaName"), virtualAccount: str(f, "virtualAccount") || null, storeName: str(f, "storeName"), contactName: str(f, "contactName"), phone: str(f, "phone"),
-      postalCode: str(f, "postalCode"), address: str(f, "address"), note: str(f, "note"), usualItems: usual,
+      ...c, storeName: str(f, "storeName"), companyKana: str(f, "companyKana"), representative: str(f, "representative"),
+      contactName: str(f, "contactName"), phone: str(f, "phone"), contactEmail: str(f, "contactEmail"),
+      billingEmail: str(f, "billingEmail"), invoiceRegNo: inv, kanaName: str(f, "kanaName"),
+      virtualAccount: str(f, "virtualAccount") || null, monthlyVolume: num(f, "monthlyVolume"), note: str(f, "note"), usualItems: usual,
     });
   });
 }
@@ -81,6 +88,8 @@ export async function addReceiptAction(f: FormData) {
       id: crypto.randomUUID(), product: str(f, "product") as ProductCode, quantity: q,
       receivedOn: str(f, "receivedOn") || todayJST(), note: str(f, "note"),
     });
+    // TTへの入荷は原酒の瓶詰め分として仕込みバッチから払い出す（FIFO）
+    if (q > 0) await prodSvc.consumeForBottling(getStore(), q * EQ720[str(f, "product") as ProductCode], `TT入荷 ${q}本`);
   });
 }
 
@@ -116,6 +125,16 @@ export async function saveSettingsAction(f: FormData) {
       invoiceRegNo: str(f, "invoiceRegNo"),
       issuerName: str(f, "issuerName"),
       issuerAddress: str(f, "issuerAddress"),
+      tastingEnabled: f.get("tastingEnabled") === "on",
+      tastingItems: (["720", "1800"] as ProductCode[]).map((p) => ({ product: p, quantity: num(f, `tasting${p}`) })).filter((i) => i.quantity > 0),
+      publicStoresShowAddress: f.get("publicStoresShowAddress") === "on",
+      termsUrl: str(f, "termsUrl") || "/terms",
+      realisationRate: num(f, "realisationRatePct") / 100,
+      safetyStock: num(f, "safetyStock"),
+      productionLeadMonths: num(f, "productionLeadMonths") || 3,
+      minBatchBottles: num(f, "minBatchBottles"),
+      takeBackMonths: num(f, "takeBackMonths") || 12,
+      takeBackWarnDays: num(f, "takeBackWarnDays"),
       ttMaxCases: num(f, "ttMaxCases"),
       ttPrefectures: str(f, "ttPrefectures").split(/[,、\s]+/).filter(Boolean),
       ttLeadDays: num(f, "ttLeadDays"),
@@ -220,5 +239,63 @@ export async function simulatePaymentAction(f: FormData) {
       provider: "csv", externalId: crypto.randomUUID(), date: todayJST(), amount: num(f, "amount"),
       payerName: str(f, "payerName"), virtualAccount: str(f, "virtualAccount") || null,
     }], { sample: true });
+  });
+}
+
+// ---- 取引先・特典 ----
+export async function toggleTastingAction(f: FormData) {
+  await requireRole("admin");
+  await run("/admin/customers", async () => {
+    const c = await getStore().getCustomer(str(f, "id"));
+    if (c) await getStore().saveCustomer({ ...c, tastingEnabled: !c.tastingEnabled });
+  });
+}
+export async function toggleListedAction(f: FormData) {
+  await requireRole("admin");
+  await run("/admin/customers", async () => {
+    const c = await getStore().getCustomer(str(f, "id"));
+    if (!c) return;
+    const shopId = str(f, "shopId");
+    const shop = c.shops.find((s) => s.id === shopId);
+    if (shop && !shop.listingConsent && !shop.listed) throw new Error("掲載に同意していない店舗は掲載できません");
+    await getStore().saveCustomer({ ...c, shops: c.shops.map((s) => (s.id === shopId ? { ...s, listed: !s.listed } : s)) });
+  });
+}
+
+// ---- 仕込み計画 ----
+import * as prod from "@/lib/production-service";
+import type { BatchStatus } from "@/lib/types";
+
+export async function createBatchAction(f: FormData) {
+  await requireRole("admin");
+  await run("/admin/production", () => prod.createBatch(getStore(), str(f, "plannedDate"), num(f, "bottles"), str(f, "note")));
+}
+export async function issueProductionOrderAction(f: FormData) {
+  await requireRole("admin");
+  await run("/admin/production", () => prod.issueProductionOrder(getStore(), str(f, "id")));
+}
+export async function setBatchStatusAction(f: FormData) {
+  await requireRole("admin");
+  await run("/admin/production", () => prod.setBatchStatus(getStore(), str(f, "id"), str(f, "status") as BatchStatus, str(f, "date")));
+}
+export async function publishForecastAction(f: FormData) {
+  await requireRole("admin");
+  const rows = [...f.keys()].filter((k) => k.startsWith("fc:")).map((k) => {
+    const [, month, product] = k.split(":");
+    return { month, product: product as ProductCode, quantity: Math.max(0, num(f, k)) };
+  });
+  await run("/admin/production?published=1", () => prod.publishForecast(getStore(), rows));
+}
+export async function kuraAcceptAction(f: FormData) {
+  await requireRole("kura");
+  await run("/kura?tab=production", () => prod.kuraAcceptBatch(getStore(), str(f, "id")));
+}
+
+export async function markPaidRowAction(f: FormData) {
+  await requireRole("admin");
+  await run("/admin/payments", async () => {
+    const o = await getStore().getOrder(str(f, "id"));
+    if (!o) throw new Error("注文が見つかりません");
+    await svc.markPaid(getStore(), o.id, o.total, "管理者が入金確認（振込）");
   });
 }

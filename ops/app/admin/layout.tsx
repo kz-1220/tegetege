@@ -12,7 +12,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <a href="/admin">注文一覧</a>
           <a href="/admin/schedule">配送スケジュール</a>
           <a href="/admin/payments">入金・消込</a>
-          <a href="/admin/customers">顧客</a>
+          <a href="/admin/customers">取引先</a>
+          <a href="/admin/production">仕込み計画</a>
           <a href="/admin/stock">TT在庫</a>
           <a href="/admin/summary">月次集計・予測</a>
           <a href="/admin/settings">設定</a>

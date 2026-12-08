@@ -4,6 +4,7 @@ import { PRODUCTS, ROUTE_LABEL } from "./types";
 import { yen } from "./pricing";
 import { formatJa } from "./dates";
 import { AGE_NOTICE } from "./settings";
+import { deliveryShops, fullAddress, shipToShop } from "./shops";
 
 const INK = "#2A2622", YELLOW = "#F0B323", MUTED = "#7a7065";
 
@@ -44,7 +45,7 @@ export function orderFlex(o: Order, c: Customer, s: Settings, adjusted = false):
           row("お振込期限", formatJa(o.paymentDeadline)),
           ...(adjusted ? [{ type: "text" as const, text: `※ご希望日はお振込確認の都合上、${formatJa(o.estimatedDate)}以降のお届けとなります。`, size: "xs" as const, color: "#c0392b", wrap: true }] : []),
           ...(!o.discount ? [{ type: "text" as const, text: `${s.discountMinCases}ケース以上で${Math.round(s.discountRate * 100)}%引き・${s.freeShippingMinCases}ケース以上で送料無料`, size: "xxs" as const, color: MUTED, wrap: true }] : []),
-          { type: "text", text: `お届け先: ${c.address}`, size: "xs", color: MUTED, wrap: true, margin: "md" },
+          { type: "text", text: `お届け先: ${(() => { const sh = shipToShop(c, o); return sh ? `${sh.name} ${fullAddress(sh)}` : c.address; })()}`, size: "xs", color: MUTED, wrap: true, margin: "md" },
           { type: "text", text: AGE_NOTICE, size: "xxs", color: MUTED, wrap: true, margin: "md" },
         ],
       },
@@ -58,24 +59,45 @@ export function orderFlex(o: Order, c: Customer, s: Settings, adjusted = false):
   };
 }
 
-export function registrationConfirmFlex(c: Customer): messagingApi.FlexMessage {
+export function registrationLinkFlex(message: string, url: string): messagingApi.FlexMessage {
   return {
     type: "flex",
-    altText: "お取引登録の確認",
+    altText: "お取引登録のお願い",
     contents: {
       type: "bubble",
       body: {
         type: "box", layout: "vertical", spacing: "sm", contents: [
-          { type: "text", text: "お取引登録の確認", weight: "bold", size: "lg", color: INK },
-          row("店名", c.storeName), row("振込名義カナ", c.kanaName || "（未入力）"), row("ご担当", c.contactName), row("電話", c.phone),
-          { type: "text", text: `住所: ${c.address}`, size: "sm", color: INK, wrap: true },
-          { type: "text", text: "下のボタンを押すと、①飲食店等の事業者としてのお取引であること、②ご注文者が20歳以上であることを確認したものとします。", size: "xs", color: MUTED, wrap: true, margin: "md" },
+          { type: "text", text: "お取引登録", weight: "bold", size: "lg", color: INK },
+          { type: "text", text: message, size: "sm", color: INK, wrap: true },
+          { type: "text", text: "会社情報・店舗（複数可）・振込名義・請求書送付先メールをご入力ください。審査後にLINEでお知らせします。", size: "xs", color: MUTED, wrap: true, margin: "md" },
         ],
       },
       footer: {
         type: "box", layout: "vertical", contents: [
-          { type: "button", style: "primary", color: INK, action: { type: "postback", label: "事業者・20歳以上を確認して申請", data: "action=register_confirm", displayText: "確認して申請します" } },
+          { type: "button", style: "primary", color: INK, action: { type: "uri", label: "登録フォームを開く", uri: url } },
         ],
+      },
+    },
+  };
+}
+
+export function shopSelectFlex(o: Order, c: Customer): messagingApi.FlexMessage {
+  return {
+    type: "flex",
+    altText: "お届け先の店舗を選んでください",
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box", layout: "vertical", spacing: "sm", contents: [
+          { type: "text", text: "お届け先の店舗", weight: "bold", size: "lg", color: INK },
+          { type: "text", text: `ご注文（${o.items.map((i) => `${PRODUCTS[i.product]}×${i.quantity}本`).join("、")}）のお届け先を選んでください。`, size: "sm", color: INK, wrap: true },
+        ],
+      },
+      footer: {
+        type: "box", layout: "vertical", spacing: "sm", contents: deliveryShops(c).map((sh) => ({
+          type: "button" as const, style: "secondary" as const,
+          action: { type: "postback" as const, label: sh.name.slice(0, 20), data: `action=shop&order=${o.id}&shop=${sh.id}`, displayText: `${sh.name}へ` },
+        })),
       },
     },
   };

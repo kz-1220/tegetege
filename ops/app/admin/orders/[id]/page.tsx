@@ -5,6 +5,7 @@ import { TRANSITIONS } from "@/lib/status";
 import { formatJa, todayJST } from "@/lib/dates";
 import { yen, totalCases } from "@/lib/pricing";
 import { prefectureOf, decideRoute } from "@/lib/routing";
+import { fullAddress, shipToShop } from "@/lib/shops";
 import { stockLevels } from "@/lib/stock";
 import { StatusBadge, RouteBadge, Sample, ErrorBox } from "../../../ui";
 import {
@@ -25,12 +26,13 @@ export default async function OrderDetail({ params, searchParams }: {
   ]);
   const levels = stockLevels(receipts, orders);
   const q = (p: "720" | "1800") => o.items.find((i) => i.product === p)?.quantity ?? 0;
-  const autoRoute = c ? decideRoute(o.items, c.address, s) : o.route;
+  const shop = c ? shipToShop(c, o) : null;
+  const autoRoute = c ? decideRoute(o.items, shop ? fullAddress(shop) : c.address, s) : o.route;
   const closed = ["発送済み", "納品済み", "キャンセル"].includes(o.status);
   return (
     <>
       <p className="small"><a href="/admin">← 注文一覧</a></p>
-      <h1>{o.orderNo} <StatusBadge s={o.status} /> <RouteBadge r={o.route} /> <Sample on={o.sample} /></h1>
+      <h1>{o.orderNo} {o.kind === "試飲" && <span className="badge b-sample">試飲（無償）</span>} <StatusBadge s={o.status} /> <RouteBadge r={o.route} /> <Sample on={o.sample} /></h1>
       <ErrorBox error={error} />
       {o.status === "要確認" && (
         <div className="notice">
@@ -88,8 +90,8 @@ export default async function OrderDetail({ params, searchParams }: {
         </div>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>お届け先</h2>
-          {c ? (<p>{c.storeName}<br />〒{c.postalCode} {c.address}<br />{c.phone}（{c.contactName}）<br />
-            <span className="small muted">都道府県: {prefectureOf(c.address) ?? "不明"} ／ 自動判定ルート: {ROUTE_LABEL[autoRoute]}</span></p>) : <p>—</p>}
+          {c ? (<p>{c.storeName}{shop && <> ／ <b>{shop.name}</b></>}<br />〒{shop?.postalCode ?? c.postalCode} {shop ? fullAddress(shop) : c.address}<br />{shop?.phone || c.phone}（担当 {c.contactName}）<br />
+            <span className="small muted">都道府県: {shop?.prefecture ?? prefectureOf(c.address) ?? "不明"} ／ 自動判定ルート: {ROUTE_LABEL[autoRoute]} ／ 請求書メール: {c.billingEmail || "—"}</span></p>) : <p>—</p>}
           {si && <p className="small">出荷指示: {si.status}{si.shippedOn && `（${formatJa(si.shippedOn)} 発送 / ${si.trackingNo}）`}</p>}
           {o.trackingNo && <p className="small">発送日 {formatJa(o.shipDate)} ／ 伝票番号 {o.trackingNo}</p>}
         </div>

@@ -69,6 +69,29 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <label>登録番号<input name="invoiceRegNo" defaultValue={s.invoiceRegNo} style={{ width: "100%" }} /></label>
           </div>
         </div>
+        <div className="grid cols-2">
+          <div className="card">
+            <h2 style={{ marginTop: 0 }}>取引承認の特典</h2>
+            <label className="check"><input type="checkbox" name="tastingEnabled" defaultChecked={s.tastingEnabled} /> 取引承認時に試飲用ボトルを無料で送る（取引先ごとにも切替可）</label>
+            <div className="grid cols-2">
+              <N name="tasting720" label="試飲 720ml" v={s.tastingItems.find((i) => i.product === "720")?.quantity ?? 0} unit="本" />
+              <N name="tasting1800" label="試飲 1,800ml" v={s.tastingItems.find((i) => i.product === "1800")?.quantity ?? 0} unit="本" />
+            </div>
+            <label className="check"><input type="checkbox" name="publicStoresShowAddress" defaultChecked={s.publicStoresShowAddress} /> 取扱店の公開APIに住所（番地まで）を含める</label>
+            <label>取引条件ページURL<input name="termsUrl" defaultValue={s.termsUrl} style={{ width: "100%" }} /></label>
+          </div>
+          <div className="card">
+            <h2 style={{ marginTop: 0 }}>仕込み計画</h2>
+            <div className="grid cols-2">
+              <N name="realisationRatePct" label="月間予定の実現率" v={Math.round(s.realisationRate * 100)} unit="%" />
+              <N name="safetyStock" label="安全在庫（720ml換算）" v={s.safetyStock} unit="本" />
+              <N name="productionLeadMonths" label="仕込みリードタイム" v={s.productionLeadMonths} unit="か月" />
+              <N name="minBatchBottles" label="最小ロット" v={s.minBatchBottles} unit="本" />
+              <N name="takeBackMonths" label="引取期限（完成から）" v={s.takeBackMonths} unit="か月" />
+              <N name="takeBackWarnDays" label="引取期限の警告" v={s.takeBackWarnDays} unit="日前" />
+            </div>
+          </div>
+        </div>
         <button>設定を保存</button>
       </form>
     </>
