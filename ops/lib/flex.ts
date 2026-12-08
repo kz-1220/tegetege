@@ -14,9 +14,9 @@ const row = (l: string, r: string, bold = false): messagingApi.FlexBox => ({
   ],
 });
 
-export function orderFlex(o: Order, c: Customer, s: Settings): messagingApi.FlexMessage {
+export function orderFlex(o: Order, c: Customer, s: Settings, adjusted = false): messagingApi.FlexMessage {
   const items = o.items.map((i) =>
-    row(`${PRODUCTS[i.product]}\n${yen(s.priceByProduct[i.product])} × ${i.quantity}本`, yen(i.quantity * s.priceByProduct[i.product])));
+    row(`${PRODUCTS[i.product]}\n${yen(s.priceByProduct[i.product])}（税抜）× ${i.quantity}本`, yen(i.quantity * s.priceByProduct[i.product])));
   return {
     type: "flex",
     altText: `注文書 ${o.orderNo}（${AGE_NOTICE}）`,
@@ -32,12 +32,18 @@ export function orderFlex(o: Order, c: Customer, s: Settings): messagingApi.Flex
         type: "box", layout: "vertical", spacing: "sm", contents: [
           ...items,
           { type: "separator", margin: "md" },
-          row("小計", yen(o.subtotal)),
-          row("送料", o.shippingFee === 0 ? "無料" : yen(o.shippingFee)),
+          row("小計（税抜）", yen(o.subtotal)),
+          ...(o.discount ? [row(`割引（${Math.round(s.discountRate * 100)}%）`, "−" + yen(o.discount))] : []),
+          row("送料（税抜）", o.shippingFee === 0 ? "無料" : yen(o.shippingFee)),
+          row(`消費税（${Math.round(s.taxRate * 100)}%）`, yen(o.tax)),
           row("合計（税込）", yen(o.total), true),
           { type: "separator", margin: "md" },
           row("配送", ROUTE_LABEL[o.route]),
           row("お届け予定", formatJa(o.estimatedDate)),
+          row("お支払い", "前払い（銀行振込）"),
+          row("お振込期限", formatJa(o.paymentDeadline)),
+          ...(adjusted ? [{ type: "text" as const, text: `※ご希望日はお振込確認の都合上、${formatJa(o.estimatedDate)}以降のお届けとなります。`, size: "xs" as const, color: "#c0392b", wrap: true }] : []),
+          ...(!o.discount ? [{ type: "text" as const, text: `${s.discountMinCases}ケース以上で${Math.round(s.discountRate * 100)}%引き・${s.freeShippingMinCases}ケース以上で送料無料`, size: "xxs" as const, color: MUTED, wrap: true }] : []),
           { type: "text", text: `お届け先: ${c.address}`, size: "xs", color: MUTED, wrap: true, margin: "md" },
           { type: "text", text: AGE_NOTICE, size: "xxs", color: MUTED, wrap: true, margin: "md" },
         ],
@@ -61,7 +67,7 @@ export function registrationConfirmFlex(c: Customer): messagingApi.FlexMessage {
       body: {
         type: "box", layout: "vertical", spacing: "sm", contents: [
           { type: "text", text: "お取引登録の確認", weight: "bold", size: "lg", color: INK },
-          row("店名", c.storeName), row("ご担当", c.contactName), row("電話", c.phone),
+          row("店名", c.storeName), row("振込名義カナ", c.kanaName || "（未入力）"), row("ご担当", c.contactName), row("電話", c.phone),
           { type: "text", text: `住所: ${c.address}`, size: "sm", color: INK, wrap: true },
           { type: "text", text: "下のボタンを押すと、①飲食店等の事業者としてのお取引であること、②ご注文者が20歳以上であることを確認したものとします。", size: "xs", color: MUTED, wrap: true, margin: "md" },
         ],

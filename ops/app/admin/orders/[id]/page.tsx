@@ -9,6 +9,7 @@ import { stockLevels } from "@/lib/stock";
 import { StatusBadge, RouteBadge, Sample, ErrorBox } from "../../../ui";
 import {
   changeStatusAction, overrideRouteAction, splitOrderAction, updateOrderAction, markShippedAction,
+  markPaidAction, extendDeadlineAction,
 } from "../../../actions";
 
 export default async function OrderDetail({ params, searchParams }: {
@@ -50,8 +51,10 @@ export default async function OrderDetail({ params, searchParams }: {
                 <tr key={i.product}><td>{PRODUCTS[i.product]}</td><td className="num">{i.quantity}本</td>
                   <td className="num">{yen(s.priceByProduct[i.product])}</td><td className="num">{yen(i.quantity * s.priceByProduct[i.product])}</td></tr>
               ))}
-              <tr><td colSpan={3}>小計</td><td className="num">{yen(o.subtotal)}</td></tr>
-              <tr><td colSpan={3}>送料</td><td className="num">{yen(o.shippingFee)}</td></tr>
+              <tr><td colSpan={3}>小計（税抜）</td><td className="num">{yen(o.subtotal)}</td></tr>
+              <tr><td colSpan={3}>割引</td><td className="num">{o.discount ? "−" + yen(o.discount) : "—"}</td></tr>
+              <tr><td colSpan={3}>送料（税抜）</td><td className="num">{o.shippingFee ? yen(o.shippingFee) : "無料"}</td></tr>
+              <tr><td colSpan={3}>消費税（10%対象 {yen(o.subtotal - o.discount + o.shippingFee)}）</td><td className="num">{yen(o.tax)}</td></tr>
               <tr><td colSpan={3}><b>合計（税込）</b></td><td className="num"><b>{yen(o.total)}</b></td></tr>
             </tbody>
           </table>
@@ -59,6 +62,29 @@ export default async function OrderDetail({ params, searchParams }: {
             {totalCases(o.items, s).toFixed(1)}ケース相当 ／ 希望日 {formatJa(o.desiredDate)} ／ お届け予定 {formatJa(o.estimatedDate)}<br />
             原文: 「{o.sourceText}」（解析: {o.parser}）
           </p>
+        </div>
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>お支払い（前払い・振込）</h2>
+          <table><tbody>
+            <tr><td>請求額</td><td className="num"><b>{yen(o.total)}</b></td></tr>
+            <tr><td>照合番号</td><td className="num">{o.payRef || "—"}</td></tr>
+            <tr><td>振込期限</td><td className="num">{formatJa(o.paymentDeadline)}{o.reminderSentAt && <span className="small muted">（リマインド送信済）</span>}</td></tr>
+            <tr><td>入金額</td><td className="num">{yen(o.paidAmount)}{o.paidAt && <span className="small muted">（{formatJa(o.paidAt.slice(0, 10))} 確認）</span>}</td></tr>
+          </tbody></table>
+          <p style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+            <a className="btn secondary" href={`/invoice/${o.id}`} target="_blank">請求書（適格請求書）</a>
+            {!o.paidAt && ["入金待ち", "期限切れ", "要確認"].includes(o.status) && (
+              <form action={markPaidAction}><input type="hidden" name="id" value={o.id} /><button className="secondary">手動で入金確認</button></form>
+            )}
+          </p>
+          {!o.paidAt && ["入金待ち", "期限切れ"].includes(o.status) && (
+            <form action={extendDeadlineAction} className="inline">
+              <input type="hidden" name="id" value={o.id} />
+              <input type="date" name="deadline" required defaultValue={o.paymentDeadline ?? ""} />
+              <button className="secondary">振込期限を延長</button>
+            </form>
+          )}
+          {o.route === "KURA" && !o.paidAt && <p className="small muted">入金確認までは酒造ポータルに出荷指示は表示されません。</p>}
         </div>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>お届け先</h2>
@@ -75,7 +101,7 @@ export default async function OrderDetail({ params, searchParams }: {
             <h2 style={{ marginTop: 0 }}>ステータス・ルート</h2>
             <form action={changeStatusAction} className="inline field">
               <input type="hidden" name="id" value={o.id} />
-              <select name="to">{TRANSITIONS[o.status].filter((t) => t !== "発送済み").map((t) => <option key={t}>{t}</option>)}</select>
+              <select name="to">{TRANSITIONS[o.status].filter((t) => t !== "発送済み" && t !== "入金確認済").map((t) => <option key={t}>{t}</option>)}</select>
               <button>ステータス変更</button>
             </form>
             <form action={overrideRouteAction} className="inline field">
@@ -85,7 +111,7 @@ export default async function OrderDetail({ params, searchParams }: {
               </select>
               <button className="secondary">ルートを手動変更</button>
             </form>
-            {o.route === "TT" && ["確定", "出荷待ち"].includes(o.status) && (
+            {o.route === "TT" && ["入金確認済", "出荷待ち"].includes(o.status) && (
               <>
                 <h2>発送登録（TT直送）</h2>
                 <form action={markShippedAction} className="inline">

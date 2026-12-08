@@ -1,5 +1,5 @@
 import type {
-  Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt,
+  BankTransaction, Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt,
 } from "../types";
 import type { Store } from "./types";
 
@@ -11,6 +11,7 @@ export interface MemoryData {
   receipts: StockReceipt[];
   forecast: ForecastRow[];
   outbox: OutboxMessage[];
+  transactions: BankTransaction[];
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -52,6 +53,11 @@ export class MemoryStore implements Store {
       if (i >= 0) this.data.forecast[i] = { ...r }; else this.data.forecast.push({ ...r });
     }
   }
+  async nextPayRef() {
+    return String(Math.max(1000, ...this.data.orders.map((o) => Number(o.payRef) || 0)) + 1);
+  }
+  async listTransactions() { return clone(this.data.transactions); }
+  async saveTransaction(t: BankTransaction) { upsert(this.data.transactions, t); }
   async addOutbox(m: OutboxMessage) { this.data.outbox.unshift(clone(m)); this.data.outbox.splice(100); }
   async listOutbox(limit = 30) { return clone(this.data.outbox.slice(0, limit)); }
 }

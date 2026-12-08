@@ -1,5 +1,5 @@
 import type {
-  Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt,
+  BankTransaction, Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt,
 } from "../types";
 
 export interface Store {
@@ -22,6 +22,9 @@ export interface Store {
   addReceipt(r: StockReceipt): Promise<void>;
   getForecast(): Promise<ForecastRow[]>;
   saveForecast(rows: ForecastRow[]): Promise<void>;
+  nextPayRef(): Promise<string>;
+  listTransactions(): Promise<BankTransaction[]>;
+  saveTransaction(t: BankTransaction): Promise<void>;
   addOutbox(m: OutboxMessage): Promise<void>;
   listOutbox(limit?: number): Promise<OutboxMessage[]>;
 }

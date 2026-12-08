@@ -1,0 +1,101 @@
+import { getStore, isDemoMode } from "@/lib/store";
+import { formatJa, todayJST } from "@/lib/dates";
+import { yen } from "@/lib/pricing";
+import { providerOf } from "@/lib/payments/provider";
+import { sampleBankCsv } from "@/lib/store/seed";
+import { StatusBadge, Sample, ErrorBox } from "../../ui";
+import { uploadCsvAction, applyTxAction, dismissTxAction, runJobsAction } from "../../actions";
+
+export default async function Payments({ searchParams }: { searchParams: Promise<{ error?: string; imported?: string; jobs?: string }> }) {
+  const sp = await searchParams;
+  const store = getStore();
+  const [orders, customers, txs, s, outbox] = await Promise.all([
+    store.listOrders(), store.listCustomers(), store.listTransactions(), store.getSettings(), store.listOutbox(100),
+  ]);
+  const cname = new Map(customers.map((c) => [c.id, c]));
+  const oname = new Map(orders.map((o) => [o.id, o]));
+  const unpaid = orders.filter((o) => !o.paidAt && ["入金待ち", "期限切れ", "要確認"].includes(o.status))
+    .sort((a, b) => (a.paymentDeadline ?? "").localeCompare(b.paymentDeadline ?? ""));
+  const review = txs.filter((t) => t.status === "要確認");
+  const recent = txs.filter((t) => t.status !== "要確認").slice(0, 20);
+  const today = todayJST();
+  const adminNotices = outbox.filter((m) => m.kind === "admin").slice(0, 5);
+  return (
+    <>
+      <h1>入金・消込</h1>
+      <ErrorBox error={sp.error} />
+      <p className="small muted">現在の方式: <b>{providerOf(s).label}</b>（設定で変更）</p>
+      {sp.imported && <div className="notice">取り込みました。照合済みの注文は「入金確認済」になり、出荷が解放されています。</div>}
+      {sp.jobs && <div className="notice">日次ジョブ（リマインド・期限切れ）を実行しました。</div>}
+      {adminNotices.length > 0 && (
+        <div className="card"><b>管理者通知</b>{adminNotices.map((m) => <div key={m.id} className="small">・{m.text}</div>)}</div>
+      )}
+      <div className="grid cols-2">
+        <form action={uploadCsvAction} className="card" encType="multipart/form-data">
+          <h2 style={{ marginTop: 0 }}>入出金明細CSVを取り込む</h2>
+          <div className="field"><input type="file" name="file" accept=".csv,text/csv" /></div>
+          <div className="field"><label>またはCSVを貼り付け（見出し: 取引日, 入金額, 振込依頼人名, 口座番号）</label>
+            <textarea name="csv" rows={7} defaultValue={isDemoMode() ? sampleBankCsv(orders, customers, today) : ""} style={{ fontFamily: "monospace", fontSize: 12 }} />
+          </div>
+          <button>取り込んで自動照合</button> {isDemoMode() && <span className="small muted">デモ: サンプル明細を入れてあります</span>}
+        </form>
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>要確認の入金（{review.length}件）</h2>
+          {review.length ? review.map((t) => (
+            <div key={t.id} style={{ borderBottom: "1px solid var(--line)", padding: "8px 0" }}>
+              <div><b>{yen(t.amount)}</b> {t.payerName} <span className="small muted">{formatJa(t.date)} {t.virtualAccount && `口座 ${t.virtualAccount}`}</span> <Sample on={t.sample} /></div>
+              <div className="small" style={{ color: "var(--red)" }}>{t.reason}</div>
+              <form action={applyTxAction} className="inline" style={{ marginTop: 4 }}>
+                <input type="hidden" name="txId" value={t.id} />
+                <select name="orderId" defaultValue={t.matchedOrderIds[0]}>
+                  {unpaid.map((o) => <option key={o.id} value={o.id}>{o.orderNo} {cname.get(o.customerId)?.storeName} 残{yen(o.total - o.paidAmount)}</option>)}
+                </select>
+                <button className="secondary">この注文に充当</button>
+              </form>
+              <form action={dismissTxAction} className="inline" style={{ marginTop: 4 }}>
+                <input type="hidden" name="txId" value={t.id} /><input name="note" placeholder="対応メモ（返金済み等）" />
+                <button className="secondary">対応済みにする</button>
+              </form>
+            </div>
+          )) : <p className="muted">ありません</p>}
+        </div>
+      </div>
+
+      <h2>未入金の注文</h2>
+      <div className="table-wrap"><table>
+        <thead><tr><th>注文</th><th>店舗（振込名義）</th><th>照合番号</th><th className="num">請求額</th><th className="num">入金済</th><th>振込期限</th><th>状態</th></tr></thead>
+        <tbody>{unpaid.map((o) => {
+          const c = cname.get(o.customerId);
+          const late = o.paymentDeadline && o.paymentDeadline < today;
+          return (
+            <tr key={o.id}>
+              <td><a href={`/admin/orders/${o.id}`}>{o.orderNo}</a> <Sample on={o.sample} /></td>
+              <td>{c?.storeName}<br /><span className="small muted">{c?.kanaName}{c?.virtualAccount && ` ／ 口座 ${c.virtualAccount}`}</span></td>
+              <td>{o.payRef}</td><td className="num">{yen(o.total)}</td><td className="num">{yen(o.paidAmount)}</td>
+              <td style={{ color: late ? "var(--red)" : undefined }}>{formatJa(o.paymentDeadline)}</td>
+              <td><StatusBadge s={o.status} /></td>
+            </tr>
+          );
+        })}{!unpaid.length && <tr><td colSpan={7} className="muted">ありません</td></tr>}</tbody>
+      </table></div>
+
+      <h2>取り込み済みの入金</h2>
+      <div className="table-wrap"><table>
+        <thead><tr><th>日付</th><th className="num">金額</th><th>振込依頼人名</th><th>方式</th><th>結果</th><th>消込先</th></tr></thead>
+        <tbody>{recent.map((t) => (
+          <tr key={t.id}><td>{formatJa(t.date)}</td><td className="num">{yen(t.amount)}</td><td>{t.payerName}</td><td className="small">{t.provider}</td>
+            <td><span className={`badge b-${t.status}`}>{t.status}</span> <span className="small muted">{t.reason}</span></td>
+            <td>{t.matchedOrderIds.map((id) => <a key={id} href={`/admin/orders/${id}`} style={{ marginRight: 6 }}>{oname.get(id)?.orderNo}</a>)}</td></tr>
+        ))}{!recent.length && <tr><td colSpan={6} className="muted">まだありません</td></tr>}</tbody>
+      </table></div>
+
+      <form action={runJobsAction} className="card" style={{ marginTop: 16 }}>
+        <b>日次ジョブ（通常は毎朝 9:00 に自動実行）</b>
+        <div className="inline" style={{ marginTop: 6 }}>
+          <label>基準日<input type="date" name="today" defaultValue={today} /></label>
+          <button className="secondary">リマインド・期限切れ処理を今すぐ実行</button>
+        </div>
+      </form>
+    </>
+  );
+}

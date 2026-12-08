@@ -23,7 +23,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         <div className="notice">販売停止中（sales_enabled = false）：LINEからの注文は受け付けず、免許取得後（2027年3月予定）の案内を返信します。</div>
       )}
       <div className="grid cols-4" style={{ marginBottom: 16 }}>
-        {(["承認待ち", "要確認", "確定", "出荷待ち"] as OrderStatus[]).map((s) => (
+        {(["承認待ち", "要確認", "入金待ち", "入金確認済"] as OrderStatus[]).map((s) => (
           <a key={s} href={q({ status: s })} className="card stat" style={{ textDecoration: "none", marginBottom: 0 }}>
             <div className="label">{s}</div><div className="value">{count(s)}<span className="small muted"> 件</span></div>
           </a>
@@ -40,7 +40,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <div className="table-wrap">
         <table>
           <thead><tr>
-            <th>注文番号</th><th>受付日</th><th>店舗</th><th>内容</th><th>ルート</th><th>状態</th><th>お届け予定</th><th className="num">合計</th>
+            <th>注文番号</th><th>受付日</th><th>店舗</th><th>内容</th><th>ルート</th><th>状態</th><th>振込期限</th><th>お届け予定</th><th className="num">合計（税込）</th>
           </tr></thead>
           <tbody>
             {shown.map((o) => {
@@ -53,12 +53,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                   <td>{itemsText(o.items)}</td>
                   <td><RouteBadge r={o.route} />{o.routeOverridden && <span className="small muted"> 手動</span>}</td>
                   <td><StatusBadge s={o.status} /></td>
+                  <td>{o.paidAt ? <span className="small muted">入金済</span> : formatJa(o.paymentDeadline)}</td>
                   <td>{formatJa(o.estimatedDate)}</td>
                   <td className="num">{yen(o.total)}</td>
                 </tr>
               );
             })}
-            {!shown.length && <tr><td colSpan={8} className="muted">該当する注文はありません</td></tr>}
+            {!shown.length && <tr><td colSpan={9} className="muted">該当する注文はありません</td></tr>}
           </tbody>
         </table>
       </div>

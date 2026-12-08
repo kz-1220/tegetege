@@ -10,7 +10,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
   const store = getStore();
   const [receipts, orders, s] = await Promise.all([store.listReceipts(), store.listOrders(), store.getSettings()]);
   const levels = stockLevels(receipts, orders);
-  const reservedOrders = orders.filter((o) => o.stockReserved && ["確定", "出荷待ち"].includes(o.status));
+  const reservedOrders = orders.filter((o) => o.stockReserved && ["入金待ち", "入金確認済", "出荷待ち", "要確認"].includes(o.status));
   return (
     <>
       <h1>TT在庫</h1>

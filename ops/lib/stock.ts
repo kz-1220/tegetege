@@ -2,7 +2,7 @@ import type { Order, ProductCode, StockReceipt, OrderItem } from "./types";
 
 export interface StockLevel { received: number; allocated: number; reserved: number; available: number }
 
-const RESERVING = new Set(["確定", "要確認", "出荷待ち"]);
+const RESERVING = new Set(["要確認", "入金待ち", "入金確認済", "出荷待ち"]);
 /**
  * 入荷 − 引当 = 利用可能。発送済み・納品済みの引当は出庫済みとして引き続き差し引く。
  * reserved は未出荷の引当分。

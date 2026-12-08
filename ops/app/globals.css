@@ -34,7 +34,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
 .table-wrap table { border: 0; }
 .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #eee5d2; white-space: nowrap; font-weight: 600; }
-.b-承認待ち { background: #fff1c9; } .b-確定 { background: #dcefe2; color: var(--green); }
+.b-承認待ち, .b-入金待ち { background: #fff1c9; } .b-入金確認済, .b-照合済み { background: #dcefe2; color: var(--green); }
+.b-期限切れ { background: #f3d9c4; color: #9a4b12; } .b-対応済み { background: #eee; color: #666; }
 .b-要確認 { background: #fadad5; color: var(--red); } .b-出荷待ち { background: #dde8f3; color: var(--blue); }
 .b-発送済み, .b-納品済み { background: #e8e8e8; color: #555; } .b-キャンセル { background: #f1f1f1; color: #999; text-decoration: line-through; }
 .b-TT { background: var(--yellow); color: var(--ink); } .b-KURA { background: var(--ink); color: var(--yellow); }
@@ -110,3 +111,5 @@ button.warn { background: var(--red); border-color: var(--red); color: #fff; }
   .main { padding: 16px; }
   .grid.cols-2, .grid.cols-4 { grid-template-columns: 1fr 1fr; }
 }
+
+@media print { .demo-banner { display: none; } body { background: #fff; } }

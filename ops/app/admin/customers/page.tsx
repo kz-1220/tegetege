@@ -23,6 +23,8 @@ export default async function Customers({ searchParams }: { searchParams: Promis
             <label>ご担当<input name="contactName" defaultValue={editing.contactName} style={{ width: "100%" }} /></label>
             <label>電話<input name="phone" defaultValue={editing.phone} style={{ width: "100%" }} /></label>
             <label>郵便番号<input name="postalCode" defaultValue={editing.postalCode} style={{ width: "100%" }} /></label>
+            <label>振込名義カナ（照合用）<input name="kanaName" defaultValue={editing.kanaName} style={{ width: "100%" }} /></label>
+            <label>バーチャル口座番号<input name="virtualAccount" defaultValue={editing.virtualAccount ?? ""} style={{ width: "100%" }} /></label>
           </div>
           <div className="field"><label>住所（都道府県から）<input name="address" defaultValue={editing.address} style={{ width: "100%" }} /></label></div>
           <div className="inline field">
@@ -39,12 +41,12 @@ export default async function Customers({ searchParams }: { searchParams: Promis
           <tbody>
             {customers.map((c) => (
               <tr key={c.id}>
-                <td>{c.storeName} <Sample on={c.sample} /></td>
+                <td>{c.storeName} <Sample on={c.sample} /><br /><span className="small muted">{c.kanaName}{c.virtualAccount && ` ／ 口座 ${c.virtualAccount}`}</span></td>
                 <td>〒{c.postalCode} {c.address}<br /><span className="small muted">{prefectureOf(c.address) ?? "都道府県不明"}</span></td>
                 <td>{c.phone}<br /><span className="small muted">{c.contactName}</span></td>
                 <td className="small">{c.usualItems.length ? itemsText(c.usualItems) : "—"}</td>
                 <td className="small">{c.isBusiness ? "✓ 事業者" : "✗ 事業者未確認"}<br />{c.isAdultConfirmed ? "✓ 20歳以上" : "✗ 年齢未確認"}</td>
-                <td>{c.approved ? <span className="badge b-確定">承認済み</span> : <span className="badge b-承認待ち">審査中</span>}</td>
+                <td>{c.approved ? <span className="badge b-入金確認済">承認済み</span> : <span className="badge b-承認待ち">審査中</span>}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   {!c.approved && c.isBusiness && c.isAdultConfirmed && (
                     <form action={approveCustomerAction} style={{ display: "inline" }}><input type="hidden" name="id" value={c.id} /><button>承認</button></form>

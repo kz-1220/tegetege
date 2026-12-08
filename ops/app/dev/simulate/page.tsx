@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getStore, isDemoMode } from "@/lib/store";
-import { simulateTextAction, simulatePostbackAction, resetDemoAction } from "../../actions";
+import { simulateTextAction, simulatePostbackAction, resetDemoAction, simulatePaymentAction } from "../../actions";
+import { yen } from "@/lib/pricing";
 import { ErrorBox } from "../../ui";
 import { FlexView } from "./flex-view";
 
@@ -10,8 +11,12 @@ export default async function Simulate({ searchParams }: { searchParams: Promise
   if (!isDemoMode()) notFound();
   const { user: u, error } = await searchParams;
   const store = getStore();
-  const [customers, outbox, settings] = await Promise.all([store.listCustomers(), store.listOutbox(100), store.getSettings()]);
+  const [customers, outbox, settings, orders] = await Promise.all([store.listCustomers(), store.listOutbox(100), store.getSettings(), store.listOrders()]);
   const user = u ?? customers[0]?.lineUserId ?? "U-demo-new";
+  const me = customers.find((c) => c.lineUserId === user);
+  const unpaid = orders.filter((o) => o.customerId === me?.id && !o.paidAt && o.status === "入金待ち")
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const target = unpaid[0];
   const msgs = outbox.filter((m) => m.to === user);
   return (
     <div style={{ maxWidth: 980, margin: "0 auto", padding: 16 }}>
@@ -35,6 +40,21 @@ export default async function Simulate({ searchParams }: { searchParams: Promise
             <p><button>送信</button></p>
             <div className="small muted">例: {EXAMPLES.map((e) => <code key={e} style={{ marginRight: 8 }}>{e}</code>)}</div>
             <div className="small muted" style={{ marginTop: 8 }}>新規登録の例: <code>登録 店名：〇〇 住所：〒530-0001 大阪府大阪市北区… 電話：06-… ご担当：…</code>（各項目は改行区切り）</div>
+          </form>
+          <form action={simulatePaymentAction} className="card">
+            <b>入金をシミュレート（銀行からの入金通知として自動照合）</b>
+            {target ? (
+              <>
+                <input type="hidden" name="user" value={user} />
+                <p className="small muted">対象: {target.orderNo} 請求額 {yen(target.total)} ／ 照合番号 {target.payRef}</p>
+                <div className="inline">
+                  <label>振込依頼人名<input name="payerName" defaultValue={me?.virtualAccount ? me.kanaName : `${target.payRef} ${me?.kanaName ?? ""}`} /></label>
+                  <label>金額<input type="number" name="amount" defaultValue={target.total} style={{ width: 110 }} /></label>
+                  <label>口座<input name="virtualAccount" defaultValue={me?.virtualAccount ?? ""} style={{ width: 100 }} /></label>
+                </div>
+                <p><button>入金を送る</button> <span className="small muted">金額を変えると一部入金・過入金として要確認になります</span></p>
+              </>
+            ) : <p className="small muted">このユーザーに入金待ちの注文はありません（注文して承認すると入金待ちになります）。</p>}
           </form>
           <form action={resetDemoAction}><button className="secondary">デモデータを初期化</button></form>
         </div>

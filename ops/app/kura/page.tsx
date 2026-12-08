@@ -3,6 +3,7 @@ import { getStore } from "@/lib/store";
 import { PRODUCTS, type ProductCode } from "@/lib/types";
 import { formatJa, todayJST } from "@/lib/dates";
 import { kuraShipAction } from "../actions";
+import { kuraVisibleInstructions } from "@/lib/orders";
 import { ErrorBox, Sample } from "../ui";
 
 export const metadata = { title: "酒造ポータル | TEGETEGE" };
@@ -12,7 +13,7 @@ export default async function Kura({ searchParams }: { searchParams: Promise<{ e
   await requireRole("kura");
   const { error, tab } = await searchParams;
   const store = getStore();
-  const [instructions, forecast] = await Promise.all([store.listInstructions(), store.getForecast()]);
+  const [instructions, forecast] = await Promise.all([kuraVisibleInstructions(store), store.getForecast()]);
   const open = instructions.filter((i) => i.status === "未発送").sort((a, b) => (a.requestedDate ?? "").localeCompare(b.requestedDate ?? ""));
   const done = instructions.filter((i) => i.status === "発送済み").sort((a, b) => (b.shippedOn ?? "").localeCompare(a.shippedOn ?? "")).slice(0, 20);
   const months = [...new Set(forecast.map((f) => f.month))].filter((m) => m > todayJST().slice(0, 7)).sort().slice(0, 6);

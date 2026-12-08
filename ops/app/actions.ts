@@ -66,7 +66,7 @@ export async function saveCustomerAction(f: FormData) {
     const usual: OrderItem[] = (["720", "1800"] as ProductCode[])
       .map((p) => ({ product: p, quantity: num(f, `u${p}`) })).filter((i) => i.quantity > 0);
     await store.saveCustomer({
-      ...c, storeName: str(f, "storeName"), contactName: str(f, "contactName"), phone: str(f, "phone"),
+      ...c, kanaName: str(f, "kanaName"), virtualAccount: str(f, "virtualAccount") || null, storeName: str(f, "storeName"), contactName: str(f, "contactName"), phone: str(f, "phone"),
       postalCode: str(f, "postalCode"), address: str(f, "address"), note: str(f, "note"), usualItems: usual,
     });
   });
@@ -105,7 +105,17 @@ export async function saveSettingsAction(f: FormData) {
       bottlesPerCase: { "720": num(f, "bpc720") || 6, "1800": num(f, "bpc1800") || 6 },
       ttShippingFee: num(f, "ttShippingFee"),
       kuraShippingFeePerCase: num(f, "kuraShippingFeePerCase"),
-      freeShippingThreshold: num(f, "freeShippingThreshold"),
+      freeShippingMinCases: num(f, "freeShippingMinCases"),
+      taxRate: num(f, "taxRatePct") / 100,
+      discountMinCases: num(f, "discountMinCases"),
+      discountRate: num(f, "discountRatePct") / 100,
+      paymentLeadDays: num(f, "paymentLeadDays"),
+      reminderDaysBefore: num(f, "reminderDaysBefore"),
+      paymentProvider: str(f, "paymentProvider") as Settings["paymentProvider"],
+      bankAccountText: str(f, "bankAccountText"),
+      invoiceRegNo: str(f, "invoiceRegNo"),
+      issuerName: str(f, "issuerName"),
+      issuerAddress: str(f, "issuerAddress"),
       ttMaxCases: num(f, "ttMaxCases"),
       ttPrefectures: str(f, "ttPrefectures").split(/[,、\s]+/).filter(Boolean),
       ttLeadDays: num(f, "ttLeadDays"),
@@ -159,4 +169,56 @@ export async function loginAction(f: FormData) {
 export async function logoutAction() {
   (await cookies()).delete(TOKEN_COOKIE);
   redirect("/login");
+}
+
+// ---- 入金 ----
+import * as pay from "@/lib/payments/service";
+import { parseBankCsv } from "@/lib/payments/csv";
+
+export async function markPaidAction(f: FormData) {
+  await requireRole("admin");
+  const id = str(f, "id");
+  await run(`/admin/orders/${id}`, async () => {
+    const o = await getStore().getOrder(id);
+    await svc.markPaid(getStore(), id, o?.total ?? 0, "管理者が手動で入金確認");
+  });
+}
+export async function extendDeadlineAction(f: FormData) {
+  await requireRole("admin");
+  const id = str(f, "id");
+  await run(`/admin/orders/${id}`, () => pay.extendDeadline(getStore(), id, str(f, "deadline")));
+}
+export async function uploadCsvAction(f: FormData) {
+  await requireRole("admin");
+  const file = f.get("file");
+  let text = str(f, "csv");
+  if (file && typeof file === "object" && "arrayBuffer" in file && file.size > 0) {
+    const buf = Buffer.from(await file.arrayBuffer());
+    const utf8 = buf.toString("utf8");
+    // 銀行CSVは Shift_JIS が多い
+    text = utf8.includes("\uFFFD") ? new TextDecoder("shift_jis").decode(buf) : utf8;
+  }
+  await run("/admin/payments?imported=1", () => pay.applyIncoming(getStore(), parseBankCsv(text), { sample: isDemoMode() }));
+}
+export async function applyTxAction(f: FormData) {
+  await requireRole("admin");
+  await run("/admin/payments", () => pay.applyTransactionToOrder(getStore(), str(f, "txId"), str(f, "orderId")));
+}
+export async function dismissTxAction(f: FormData) {
+  await requireRole("admin");
+  await run("/admin/payments", () => pay.dismissTransaction(getStore(), str(f, "txId"), str(f, "note")));
+}
+export async function runJobsAction(f: FormData) {
+  await requireRole("admin");
+  await run("/admin/payments?jobs=1", () => pay.runPaymentJobs(getStore(), str(f, "today") || todayJST()));
+}
+export async function simulatePaymentAction(f: FormData) {
+  const user = str(f, "user");
+  await run(`/dev/simulate?user=${encodeURIComponent(user)}&paid=1`, async () => {
+    demoOnly();
+    await pay.applyIncoming(getStore(), [{
+      provider: "csv", externalId: crypto.randomUUID(), date: todayJST(), amount: num(f, "amount"),
+      payerName: str(f, "payerName"), virtualAccount: str(f, "virtualAccount") || null,
+    }], { sample: true });
+  });
 }

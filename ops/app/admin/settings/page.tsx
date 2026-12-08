@@ -1,6 +1,7 @@
 import { getStore } from "@/lib/store";
 import { saveSettingsAction } from "../../actions";
 import { ErrorBox } from "../../ui";
+import { PROVIDERS } from "@/lib/payments/provider";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
   const { saved, error } = await searchParams;
@@ -23,14 +24,18 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </div>
         <div className="grid cols-2">
           <div className="card">
-            <h2 style={{ marginTop: 0 }}>価格・送料 <span className="badge b-sample">初期値はサンプル</span></h2>
+            <h2 style={{ marginTop: 0 }}>価格・送料（税抜）</h2>
             <div className="grid cols-2">
-              <N name="price720" label="720ml 単価（税込）" v={s.priceByProduct["720"]} unit="円" />
-              <N name="price1800" label="1,800ml 単価（税込）" v={s.priceByProduct["1800"]} unit="円" />
-              <N name="ttShippingFee" label="TT直送 送料（1注文）" v={s.ttShippingFee} unit="円" />
-              <N name="kuraShippingFeePerCase" label="酒造直送 送料（1ケース）" v={s.kuraShippingFeePerCase} unit="円" />
-              <N name="freeShippingThreshold" label="送料無料（小計以上）" v={s.freeShippingThreshold} unit="円" />
+              <N name="price720" label="720ml 単価（税抜）" v={s.priceByProduct["720"]} unit="円" />
+              <N name="price1800" label="1,800ml 単価（税抜・サンプル）" v={s.priceByProduct["1800"]} unit="円" />
+              <N name="taxRatePct" label="消費税率" v={Math.round(s.taxRate * 100)} unit="%" />
+              <N name="discountRatePct" label="まとめ買い割引率" v={Math.round(s.discountRate * 100)} unit="%" />
+              <N name="discountMinCases" label="割引の条件（以上）" v={s.discountMinCases} unit="ケース" />
+              <N name="freeShippingMinCases" label="送料無料（以上）" v={s.freeShippingMinCases} unit="ケース" />
+              <N name="ttShippingFee" label="TT直送 送料（1注文・サンプル）" v={s.ttShippingFee} unit="円" />
+              <N name="kuraShippingFeePerCase" label="酒造直送 送料（1ケース・サンプル）" v={s.kuraShippingFeePerCase} unit="円" />
             </div>
+            <p className="small muted">ケース数は商品ごとの「1ケースの本数」で換算（1,800ml 6本 = 1ケース = 720ml 6本と同じ扱い）。消費税は請求書ごとに税率別で1回計算し、円未満切り捨て。</p>
           </div>
           <div className="card">
             <h2 style={{ marginTop: 0 }}>振り分け・リードタイム</h2>
@@ -42,6 +47,26 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <N name="ttLeadDays" label="TT直送リードタイム" v={s.ttLeadDays} unit="日" />
               <N name="kuraLeadDays" label="酒造直送リードタイム（契約）" v={s.kuraLeadDays} unit="日" />
             </div>
+          </div>
+        </div>
+        <div className="grid cols-2">
+          <div className="card">
+            <h2 style={{ marginTop: 0 }}>お支払い（前払い・銀行振込）</h2>
+            <label>入金消込の方式
+              <select name="paymentProvider" defaultValue={s.paymentProvider} style={{ width: "100%" }}>
+                {Object.values(PROVIDERS).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+              </select></label>
+            <div className="grid cols-2" style={{ marginTop: 10 }}>
+              <N name="paymentLeadDays" label="振込期限（お届け日の何日前）" v={s.paymentLeadDays} unit="日" />
+              <N name="reminderDaysBefore" label="リマインド（期限の何日前）" v={s.reminderDaysBefore} unit="日" />
+            </div>
+            <label>振込先（共通口座）<input name="bankAccountText" defaultValue={s.bankAccountText} style={{ width: "100%" }} /></label>
+          </div>
+          <div className="card">
+            <h2 style={{ marginTop: 0 }}>適格請求書（インボイス）</h2>
+            <label>発行事業者名<input name="issuerName" defaultValue={s.issuerName} style={{ width: "100%" }} /></label>
+            <label>住所<input name="issuerAddress" defaultValue={s.issuerAddress} style={{ width: "100%" }} /></label>
+            <label>登録番号<input name="invoiceRegNo" defaultValue={s.invoiceRegNo} style={{ width: "100%" }} /></label>
           </div>
         </div>
         <button>設定を保存</button>

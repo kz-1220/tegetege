@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
-  Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt,
+  BankTransaction, Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt,
 } from "../types";
 import { DEFAULT_SETTINGS } from "../settings";
 import type { Store } from "./types";
@@ -23,24 +23,30 @@ function check<T>(r: { data: T; error: { message: string } | null }): T {
 const toCustomer = (r: Row): Customer => ({
   id: r.id, lineUserId: r.line_user_id, storeName: r.store_name, contactName: r.contact_name, phone: r.phone,
   postalCode: r.postal_code, address: r.address, isBusiness: r.is_business, isAdultConfirmed: r.is_adult_confirmed,
-  approved: r.approved, usualItems: r.usual_items ?? [], note: r.note, createdAt: r.created_at,
+  approved: r.approved, usualItems: r.usual_items ?? [], kanaName: r.kana_name ?? "", virtualAccount: r.virtual_account,
+  stripeCustomerId: r.stripe_customer_id, note: r.note, createdAt: r.created_at,
 });
 const fromCustomer = (c: Customer): Row => ({
   id: c.id, line_user_id: c.lineUserId, store_name: c.storeName, contact_name: c.contactName, phone: c.phone,
   postal_code: c.postalCode, address: c.address, is_business: c.isBusiness, is_adult_confirmed: c.isAdultConfirmed,
-  approved: c.approved, usual_items: c.usualItems, note: c.note,
+  approved: c.approved, usual_items: c.usualItems, kana_name: c.kanaName, virtual_account: c.virtualAccount,
+  stripe_customer_id: c.stripeCustomerId, note: c.note,
 });
 const toOrder = (r: Row): Order => ({
   id: r.id, orderNo: r.order_no, customerId: r.customer_id, items: r.items, desiredDate: r.desired_date,
   estimatedDate: r.estimated_date, route: r.route, routeOverridden: r.route_overridden, status: r.status,
-  stockReserved: r.stock_reserved, subtotal: r.subtotal, shippingFee: r.shipping_fee, total: r.total,
+  stockReserved: r.stock_reserved, subtotal: r.subtotal, discount: r.discount, shippingFee: r.shipping_fee, tax: r.tax,
+  total: r.total, payRef: r.pay_ref, paymentDeadline: r.payment_deadline, paidAmount: r.paid_amount, paidAt: r.paid_at,
+  reminderSentAt: r.reminder_sent_at, stripePaymentIntentId: r.stripe_payment_intent_id,
   sourceText: r.source_text, parser: r.parser, shipDate: r.ship_date, trackingNo: r.tracking_no,
   adminNote: r.admin_note, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 const fromOrder = (o: Order): Row => ({
   id: o.id, order_no: o.orderNo, customer_id: o.customerId, items: o.items, desired_date: o.desiredDate,
   estimated_date: o.estimatedDate, route: o.route, route_overridden: o.routeOverridden, status: o.status,
-  stock_reserved: o.stockReserved, subtotal: o.subtotal, shipping_fee: o.shippingFee, total: o.total,
+  stock_reserved: o.stockReserved, subtotal: o.subtotal, discount: o.discount, shipping_fee: o.shippingFee, tax: o.tax,
+  total: o.total, pay_ref: o.payRef, payment_deadline: o.paymentDeadline, paid_amount: o.paidAmount, paid_at: o.paidAt,
+  reminder_sent_at: o.reminderSentAt, stripe_payment_intent_id: o.stripePaymentIntentId,
   source_text: o.sourceText, parser: o.parser, ship_date: o.shipDate, tracking_no: o.trackingNo,
   admin_note: o.adminNote, updated_at: new Date().toISOString(),
 });
@@ -121,6 +127,23 @@ export class SupabaseStore implements Store {
   }
   async saveForecast(rows: ForecastRow[]) {
     check(await this.db.from("forecasts").upsert(rows.map((r) => ({ ...r, updated_at: new Date().toISOString() }))));
+  }
+  async nextPayRef() {
+    const r = check(await this.db.from("orders").select("pay_ref").order("pay_ref", { ascending: false }).limit(1)) as Row[];
+    return String(Math.max(1000, Number(r[0]?.pay_ref) || 0) + 1);
+  }
+  async listTransactions() {
+    return (check(await this.db.from("bank_transactions").select("*").order("created_at", { ascending: false })) as Row[]).map((r) => ({
+      id: r.id, provider: r.provider, externalId: r.external_id, date: r.date, amount: r.amount, payerName: r.payer_name,
+      virtualAccount: r.virtual_account, status: r.status, reason: r.reason, matchedOrderIds: r.matched_order_ids ?? [],
+      createdAt: r.created_at,
+    })) as BankTransaction[];
+  }
+  async saveTransaction(t: BankTransaction) {
+    check(await this.db.from("bank_transactions").upsert({
+      id: t.id, provider: t.provider, external_id: t.externalId, date: t.date, amount: t.amount, payer_name: t.payerName,
+      virtual_account: t.virtualAccount, status: t.status, reason: t.reason, matched_order_ids: t.matchedOrderIds,
+    }));
   }
   async addOutbox(m: OutboxMessage) {
     check(await this.db.from("message_log").insert({ to_user: m.to, kind: m.kind, text: m.text, flex: m.flex ?? null }));

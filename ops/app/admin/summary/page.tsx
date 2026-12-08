@@ -21,9 +21,9 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
   return (
     <>
       <h1>月次集計・6か月予測</h1>
-      <h2>月別受注数量（確定以降・キャンセル除く）</h2>
+      <h2>月別受注数量（お客様承認済み・キャンセル除く）</h2>
       <div className="table-wrap"><table>
-        <thead><tr><th>月</th>{P.map((p) => <th key={p} className="num">{PRODUCTS[p]}（本）</th>)}<th className="num">ケース換算</th><th className="num">売上（税込）</th></tr></thead>
+        <thead><tr><th>月</th>{P.map((p) => <th key={p} className="num">{PRODUCTS[p]}（本）</th>)}<th className="num">ケース換算</th><th className="num">受注額（税込）</th></tr></thead>
         <tbody>{past.map((m) => (
           <tr key={m}><td>{m}</td>{P.map((p) => <td key={p} className="num">{sum(m, p)}</td>)}
             <td className="num">{P.reduce((a, p) => a + sum(m, p) / s.bottlesPerCase[p], 0).toFixed(1)}</td>

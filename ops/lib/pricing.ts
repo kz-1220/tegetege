@@ -1,14 +1,38 @@
-import type { OrderItem, Route, Settings } from "./types";
+import type { OrderItem, ProductCode, Route, Settings } from "./types";
 
+/** ケース換算（各商品の1ケース本数で割る）。割引・送料無料・振り分けの判定はすべてこれで数える */
 export function totalCases(items: OrderItem[], s: Settings): number {
   return items.reduce((sum, i) => sum + i.quantity / s.bottlesPerCase[i.product], 0);
 }
-export function subtotalOf(items: OrderItem[], s: Settings): number {
-  return items.reduce((sum, i) => sum + i.quantity * s.priceByProduct[i.product], 0);
+
+export interface PriceLine { product: ProductCode; quantity: number; unitPrice: number; amount: number }
+export interface Pricing {
+  lines: PriceLine[];
+  subtotal: number; // 税抜・割引前
+  discount: number;
+  shippingFee: number;
+  taxable: number; // 10%対象（税抜）
+  tax: number;
+  total: number;
 }
-export function shippingFeeOf(items: OrderItem[], route: Route, s: Settings): number {
-  if (subtotalOf(items, s) >= s.freeShippingThreshold) return 0;
-  if (route === "TT") return s.ttShippingFee;
-  return Math.ceil(totalCases(items, s)) * s.kuraShippingFeePerCase;
+
+/**
+ * 価格計算（税抜で積み上げ、消費税は請求書1枚につき税率ごとに1回、円未満切り捨て）。
+ * - 割引: ケース換算で discountMinCases 以上なら商品代金を discountRate 引き（円未満切り捨て）
+ * - 送料: ケース換算で freeShippingMinCases 以上なら無料
+ */
+export function computePricing(items: OrderItem[], route: Route, s: Settings): Pricing {
+  const lines = items.map((i) => ({ ...i, unitPrice: s.priceByProduct[i.product], amount: i.quantity * s.priceByProduct[i.product] }));
+  const subtotal = lines.reduce((a, l) => a + l.amount, 0);
+  const cases = totalCases(items, s);
+  const eps = 1e-9;
+  const discount = cases + eps >= s.discountMinCases ? Math.floor(subtotal * s.discountRate) : 0;
+  const shippingFee = cases + eps >= s.freeShippingMinCases || !items.length ? 0
+    : route === "TT" ? s.ttShippingFee : Math.ceil(cases - eps) * s.kuraShippingFeePerCase;
+  const taxable = subtotal - discount + shippingFee;
+  const tax = Math.floor(taxable * s.taxRate + eps);
+  return { lines, subtotal, discount, shippingFee, taxable, tax, total: taxable + tax };
 }
+
+export const withTax = (n: number, s: Settings) => Math.floor(n * (1 + s.taxRate) + 1e-9);
 export function yen(n: number): string { return "¥" + n.toLocaleString("ja-JP"); }

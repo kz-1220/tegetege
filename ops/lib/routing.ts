@@ -19,3 +19,16 @@ export function estimateDate(route: Route, today: string, desired: string | null
   const earliest = addDays(today, route === "TT" ? s.ttLeadDays : s.kuraLeadDays);
   return laterOf(desired, earliest);
 }
+
+/**
+ * 前払い（振込）の期限計算。
+ * お届け日 = max(希望日 or ルートの最短日, 今日 + paymentLeadDays)。振込期限 = お届け日 − paymentLeadDays。
+ * adjusted=true のときは希望日が近すぎたため繰り下げたことをお客様に伝える。
+ */
+export function paymentSchedule(route: Route, today: string, desired: string | null, s: Settings) {
+  const est = estimateDate(route, today, desired, s);
+  const minDelivery = addDays(today, s.paymentLeadDays);
+  const delivery = laterOf(est, minDelivery);
+  const adjusted = !!desired && desired < minDelivery;
+  return { delivery, deadline: addDays(delivery, -s.paymentLeadDays), adjusted };
+}
