@@ -68,9 +68,10 @@ p.t{font-size:14px;line-height:2;color:var(--k2)}
 /* drinks */
 .dgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .dk{border-radius:14px;overflow:hidden;background:#fff;border:1px solid var(--line)}
-.dk .ph{height:170px;position:relative;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
+.dk .ph{aspect-ratio:538/512;position:relative;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
 .dk .ph .dots{inset:0}
-.dk .ph svg{position:relative}
+.dk .ph picture,.dk .ph img{display:block;width:100%;height:100%}
+.dk .ph img{object-fit:cover}
 .dk .tag{position:absolute;left:10px;top:10px;font-size:9px;letter-spacing:.15em;background:rgba(255,255,255,.75);padding:3px 7px;border-radius:99px;color:var(--k2);z-index:1}
 .dk .no{position:absolute;right:12px;top:6px;font-family:"Noto Serif JP",serif;font-size:34px;font-weight:700;opacity:.9}
 .dk .bd{padding:12px 13px 14px}
