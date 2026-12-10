@@ -16,12 +16,20 @@ section[id]{scroll-margin-top:64px}
 .logo{font-size:15px;letter-spacing:.13em;font-weight:700;color:#1E1B18}
 .nav{display:flex;gap:16px;align-items:center;font-size:12px}
 .nav .pc{display:none}
-.nav .cart{color:var(--k2)}
-.burger{width:22px;height:12px;border-top:2px solid var(--k);border-bottom:2px solid var(--k);position:relative;background:none;border-left:0;border-right:0;cursor:pointer}
-.burger:after{content:"";position:absolute;left:0;right:6px;top:3px;border-top:2px solid var(--k)}
-.menu{display:none;border-top:1px solid var(--line);padding:8px 20px 16px}
-.menu.open{display:block}
-.menu a{display:block;padding:10px 0;font-size:14px;border-bottom:1px solid var(--line)}
+.nav .cart{color:var(--k);display:flex;align-items:center;padding:4px}
+.nav .cart:hover{color:#8a6a1c}
+.burger{width:40px;height:40px;margin-right:-8px;position:relative;background:none;border:0;cursor:pointer;z-index:31}
+.burger span{position:absolute;left:9px;width:22px;height:2px;border-radius:2px;background:var(--k);transition:transform .3s,opacity .2s,top .3s}
+.burger span:nth-child(1){top:13px}.burger span:nth-child(2){top:19px;width:16px}.burger span:nth-child(3){top:25px}
+.burger.on span:nth-child(1){top:19px;transform:rotate(45deg)}.burger.on span:nth-child(2){opacity:0}.burger.on span:nth-child(3){top:19px;transform:rotate(-45deg)}
+.menu{position:fixed;inset:0;z-index:30;background:rgba(42,38,34,.35);opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s}
+.menu.open{opacity:1;visibility:visible}
+.menu-in{position:absolute;top:0;right:0;width:min(82vw,340px);height:100%;background:var(--y);padding:84px 28px 28px;transform:translateX(100%);transition:transform .35s cubic-bezier(.2,.7,.2,1);overflow:auto;box-shadow:-10px 0 30px rgba(42,38,34,.2)}
+.menu.open .menu-in{transform:none}
+.menu-in a{display:block;padding:14px 2px;font-family:"Noto Serif JP",serif;font-size:17px;font-weight:700;color:var(--k);border-bottom:1px solid rgba(42,38,34,.2)}
+.menu-in a:last-of-type{font-family:"Noto Sans JP",sans-serif;font-size:14px;border-bottom:0;margin-top:14px;background:var(--k);color:var(--y);border-radius:999px;text-align:center;padding:13px}
+.menu-note{font-size:11px;line-height:1.7;color:var(--k);margin-top:22px;opacity:.8}
+body.menu-open{overflow:hidden}
 
 .lbl{font-size:10px;letter-spacing:.3em;color:var(--k2);display:flex;align-items:center;gap:10px}
 .lbl:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--y)}
