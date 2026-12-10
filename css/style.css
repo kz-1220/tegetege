@@ -12,7 +12,7 @@ section[id]{scroll-margin-top:64px}
 /* header */
 .hd{position:sticky;top:0;z-index:20;background:var(--c);border-bottom:1px solid var(--line)}
 .hd .wrap{display:flex;justify-content:space-between;align-items:center;padding:16px 20px}
-.logo{font-size:15px;letter-spacing:.34em;font-weight:700}
+.logo{font-family:"Montserrat","Noto Sans JP",sans-serif;font-size:17px;letter-spacing:.13em;font-weight:600;color:#1E1B18}
 .nav{display:flex;gap:16px;align-items:center;font-size:12px}
 .nav .pc{display:none}
 .nav .cart{color:var(--k2)}
@@ -105,7 +105,8 @@ p.t{font-size:14px;line-height:2;color:var(--k2)}
 /* shop */
 .shop-ph{background:var(--y);border-radius:16px;height:300px;position:relative;overflow:hidden;display:flex;justify-content:center;align-items:center}
 .shop-ph .dots{inset:0}
-.shop-ph img{height:92%;width:auto;position:relative;border-radius:10px;box-shadow:0 20px 34px -16px rgba(42,38,34,.5)}
+.shop-ph picture{display:block;height:92%}
+.shop-ph img{height:100%;width:auto;object-fit:contain;position:relative;border-radius:10px;box-shadow:0 20px 34px -16px rgba(42,38,34,.5)}
 .shop-txt{margin-top:24px}
 .sizes{display:flex;gap:10px;margin-bottom:16px}
 .sizes>div{flex:1;border:1px solid var(--line);border-radius:10px;padding:12px;background:#fff}
