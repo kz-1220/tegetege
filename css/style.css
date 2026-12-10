@@ -296,5 +296,6 @@ body:before{display:none;content:"";position:fixed;inset:0;z-index:15;pointer-ev
 /* 2択セクションの上下を詰める */
 #choice.sec{padding-top:44px;padding-bottom:52px}
 @media (min-width:960px){#choice.sec{padding-top:64px;padding-bottom:96px}}
-.pick .nm{display:flex;align-items:flex-end;min-height:52px}
-@media (min-width:960px){.pick .nm{min-height:73px}}
+.pick .nm{display:flex;align-items:flex-end;min-height:0}
+@media (max-width:959px){.p-tt .nm,.p-lm .nm{min-height:0}}
+@media (min-width:960px){.pick .nm{min-height:0}}
