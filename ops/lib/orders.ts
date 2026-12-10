@@ -22,7 +22,7 @@ const text = (t: string): LineMessage => ({ type: "text", text: t });
 const now = () => new Date().toISOString();
 
 export const LICENSE_MESSAGE =
-  "お問い合わせありがとうございます。TEGETEGEの業務用ご注文は、酒類販売業免許の取得後、2027年3月に受付開始予定です。開始の際はこちらのLINEでお知らせします。\n" + AGE_NOTICE;
+  "お問い合わせありがとうございます。TEGETEGEの業務用ご注文は、酒類販売業免許の取得後、2027年4月に受付開始予定です。開始の際はこちらのLINEでお知らせします。\n" + AGE_NOTICE;
 export const REGISTRATION_PROMPT =
   "TEGETEGE業務用LINEです。ご注文の前にお取引登録（飲食店などの事業者様のみ・ご注文者は20歳以上）をお願いします。下のボタンから登録フォームを開いてください。";
 
@@ -373,7 +373,7 @@ export async function approveCustomer(store: Store, id: string) {
     `${c.storeName} 様、お取引登録を承認しました。TEGETEGEをよろしくお願いいたします。` + tastingNote + "\n" +
     (s.salesEnabled
       ? "ご注文はこちらのLINEに「720を6本、来週金曜までに」のようにお送りください。"
-      : "ご注文の受付は2027年3月開始予定です。開始時にお知らせします。") + "\n" + AGE_NOTICE)]);
+      : "ご注文の受付は2027年4月開始予定です。開始時にお知らせします。") + "\n" + AGE_NOTICE)]);
 }
 
 /** 試飲用（0円・入金済扱い）注文。通常と同じルールで振り分け、酒造なら出荷指示を作成 */

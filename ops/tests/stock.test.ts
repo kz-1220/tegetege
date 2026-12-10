@@ -43,6 +43,6 @@ describe("在庫引当", () => {
     const n = (await store.listOrders()).length;
     await handleText(store, "U-sample-c1", "720を6本", null);
     expect((await store.listOrders()).length).toBe(n);
-    expect((await store.listOutbox())[0].text).toContain("2027年3月");
+    expect((await store.listOutbox())[0].text).toContain("2027年4月");
   });
 });

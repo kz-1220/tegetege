@@ -20,7 +20,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     <>
       <h1>注文一覧</h1>
       {!settings.salesEnabled && (
-        <div className="notice">販売停止中（sales_enabled = false）：LINEからの注文は受け付けず、免許取得後（2027年3月予定）の案内を返信します。</div>
+        <div className="notice">販売停止中（sales_enabled = false）：LINEからの注文は受け付けず、免許取得後（2027年4月予定）の案内を返信します。</div>
       )}
       <div className="grid cols-4" style={{ marginBottom: 16 }}>
         {(["承認待ち", "要確認", "入金待ち", "入金確認済"] as OrderStatus[]).map((s) => (
