@@ -216,8 +216,8 @@
   els.forEach(function(e){io.observe(e)});
 })();
 (function(){
-  var ts=document.querySelectorAll('section.tx');
-  function set(){var y=window.scrollY||0;ts.forEach(function(e){e.style.setProperty('--ty',(e.getBoundingClientRect().top+y)+'px')})}
+  var ts=document.querySelectorAll('.tx');
+  function set(){var y=window.scrollY||0;document.documentElement.style.setProperty('--ph',document.documentElement.scrollHeight+'px');ts.forEach(function(e){e.style.setProperty('--ty',(e.getBoundingClientRect().top+y)+'px')})}
   set();addEventListener('load',set);addEventListener('resize',set);
 })();
 </script>
