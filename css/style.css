@@ -304,3 +304,11 @@ body:before{display:none;content:"";position:fixed;inset:0;z-index:15;pointer-ev
 .story p.st{max-width:36em;margin-left:auto;margin-right:auto}
 .story .three{text-align:left;max-width:880px;margin-left:auto;margin-right:auto}
 @media (max-width:599px){.story p.st{text-align:left}}
+@media (max-width:959px){.p-tt{padding-bottom:52px}.p-lm{padding-top:52px}}
+.sizes>div:first-child{flex:1.35;background:var(--y);border:2px solid var(--k);box-shadow:0 6px 16px -8px rgba(42,38,34,.45)}
+.sizes>div:first-child .v{font-weight:700;font-size:13px}
+.sizes>div:first-child .p{font-size:24px}
+.sizes>div:first-child .p em{color:var(--k)}
+.sizes>div:last-child{opacity:.85}
+.sizes .p small{display:block;font-weight:500;margin-top:2px}
+.sizes .p small.yen{display:inline;margin:0 0 0 1px;font-weight:700}
