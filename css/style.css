@@ -57,7 +57,7 @@ p.t{font-size:14px;line-height:2;color:var(--k2)}
 .three{display:grid;grid-template-columns:1fr;gap:14px;margin-top:34px}
 .three>div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px}
 .three small{font-size:10px;letter-spacing:.25em;color:var(--k2)}
-.three h3{font-size:15px;white-space:nowrap;margin:6px 0}
+.three h3{font-size:15px;white-space:nowrap;margin:0 0 6px}
 .three p{font-size:12.5px;line-height:1.8}
 .three a{display:inline-block;margin-top:12px;font-size:12px;font-weight:700;background:var(--k);color:var(--y);padding:6px 12px;border-radius:99px}
 .note{margin-top:18px;font-size:11px;color:var(--k2)}
