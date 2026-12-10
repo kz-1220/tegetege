@@ -122,6 +122,15 @@ p.t{font-size:14px;line-height:2;color:var(--k2)}
 .biz .dots{right:0;top:0;width:100px;height:100px}
 .biz .lbl{color:#CFC7B8}.biz h2{color:var(--c)}.biz p.t{color:#CFC7B8}
 .biz .btn{margin-top:18px}
+.bz-grid{display:grid;grid-template-columns:1fr;gap:12px;margin-top:20px;position:relative}
+.bz-card{background:rgba(246,241,230,.07);border:1px solid rgba(246,241,230,.18);border-radius:12px;padding:16px 18px}
+.bz-card h3{color:var(--y);font-size:15px;margin:0 0 8px}
+.bz-card ul,.bz-card ol{margin:0;padding-left:1.2em;color:var(--c);font-size:13.5px;line-height:1.8}
+.bz-card dl{margin:0;font-size:13.5px}
+.bz-card dl div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid rgba(246,241,230,.15)}
+.bz-card dt{color:#CFC7B8}.bz-card dd{margin:0;color:var(--c);font-weight:700;text-align:right;white-space:nowrap}
+.bz-note{color:#CFC7B8;font-size:11.5px;margin:8px 0 0;line-height:1.6}
+@media (min-width:800px){.bz-grid{grid-template-columns:1fr 1fr}}
 
 /* footer */
 .ft{background:var(--k);color:#CFC7B8;padding:34px 22px 26px;position:relative;overflow:hidden}
