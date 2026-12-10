@@ -44,6 +44,17 @@ npm run dev
 
 日次ジョブ（リマインド・期限切れ）は `ops/vercel.json` の Cron が毎日 9:00（JST）に `/api/cron/payments` を呼びます。Vercel の環境変数に `CRON_SECRET` を設定してください。
 
+## 月次実績CSV（資金繰り表との連携）
+Googleスプレッドシートの資金繰りタブに実績を取り込むためのCSVです。セルに次の式を入れます。
+```
+=IMPORTDATA("https://<opsのドメイン>/api/export/monthly.csv?key=<EXPORT_KEY>")
+```
+- 列: `month,units,sales_ex_tax,orders`（月は `YYYY/MM`、入金確認日の月で集計）
+- `units`: 720ml換算本数（容量比で 1,800ml = 2.5本。仕込み計画と同じ換算。月ごとに四捨五入）
+- `sales_ex_tax`: 商品代金（税抜）− 割引。送料・消費税は含みません
+- `orders`: 件数。入金確認済以降の注文のみで、試飲（0円）・キャンセル・期限切れは除外
+- Vercel の環境変数 `EXPORT_KEY` が一致しないと 403。デモモードで未設定ならサンプルを返します
+
 ## 本番セットアップ
 ### 1. LINE
 1. [LINE Official Account Manager](https://manager.line.biz/) で公式アカウントを作成。
