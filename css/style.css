@@ -213,3 +213,81 @@ body.locked{overflow:hidden}
 }
 [hidden]{display:none!important}
 @media (max-width:599px){.dk h3{min-height:4.35em}}
+
+/* ===== 改修案 追加 ===== */
+:root{--tt:#D6A12A;--lm:#EEE2A4;--sd:#FBF8F1;--ht:#8C5E3F}
+.sp{display:inline}@media (min-width:600px){.sp{display:none}}
+/* 粒アイコン */
+.ft .logo{display:flex;align-items:center;gap:8px}.ft-kn{width:18px;height:18px}
+/* 波形区切り */
+.wave{height:36px;margin-top:-36px;position:relative;z-index:1;line-height:0;pointer-events:none}
+.wave svg{display:block;width:100%;height:100%}
+.hero{padding-bottom:20px}
+/* 飲み方カードの色分け */
+.dk{border:0}
+.dk .bd{border-top:6px solid var(--acc)}
+.dk.c-tt{--acc:var(--tt);background:#FBF1D8}
+.dk.c-lm{--acc:var(--lm);background:#FBF7E2}
+.dk.c-sd{--acc:#E3DCCB;background:var(--sd)}
+.dk.c-ht{--acc:var(--ht);background:#F3E8DD}
+.dk.c-ht h3 small{background:var(--ht)}
+/* 2択 */
+.choice-lead{text-align:center;font-size:14px;line-height:2;color:var(--k2);margin:-4px 0 26px}
+.vs{display:grid;grid-template-columns:1fr;gap:0;position:relative;border-radius:18px;overflow:hidden}
+.pick{display:flex;flex-direction:column;align-items:flex-start;padding:28px 24px 30px;min-height:240px;transition:filter .3s}
+.pick:hover{filter:brightness(1.03)}
+.p-tt{background:var(--tt);color:var(--k)}
+.p-lm{background:var(--lm);color:var(--k)}
+.pick .who{font-size:12px;font-weight:700;letter-spacing:.08em;background:rgba(255,255,255,.55);padding:4px 10px;border-radius:99px}
+.pick .nm{display:block;font-family:"Noto Sans JP",sans-serif;font-size:18px;font-weight:700;letter-spacing:.04em;margin:12px 0 8px;line-height:1.45}
+.p-lm .nm{}
+.pick .full{font-size:13px;font-weight:700}
+.pick .ra2{display:inline-block;margin:12px 0;background:var(--k);color:var(--y);font-size:13px;font-weight:700;padding:4px 10px;border-radius:4px}
+.pick .one{font-size:13.5px;line-height:1.9}
+.or{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:54px;height:54px;border-radius:50%;background:var(--k);color:var(--c);display:flex;align-items:center;justify-content:center;font-family:"Noto Serif JP",serif;font-weight:700;font-size:18px;z-index:2;border:4px solid var(--c2)}
+.choice .ph-note{margin-top:12px}
+@media (min-width:960px){
+  .hero{padding-bottom:30px}
+  .wave{height:60px;margin-top:-60px}
+  .vs{grid-template-columns:1fr 1fr}
+  .pick{padding:48px 60px 50px;min-height:330px}
+  .p-lm{padding-left:80px}
+  .pick .nm{font-size:22px}.p-lm .nm{font-size:46px}
+}
+/* ふわっと表示 */
+.js-fx .fx{opacity:0;transform:translateY(18px);transition:opacity .7s ease,transform .7s ease}
+.js-fx .fx.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.js-fx .fx{opacity:1;transform:none;transition:none}}
+
+/* 改訂2: 区切りの粒・質感 */
+h2.ctr{display:block;text-align:center}
+.ctr-t{text-align:center}
+.wave{overflow:visible}
+.krow{position:absolute;left:50%;top:-2px;transform:translateX(-50%);display:flex;gap:64px;align-items:center;z-index:2}
+.krow .kn{width:30px;height:30px;filter:drop-shadow(0 3px 0 rgba(42,38,34,.12))}
+.story .three{margin-top:26px}
+.three a{margin:8px 0 0}
+.story p.st{max-width:36em}
+/* 和紙の生地感（全体）: 細く短い繊維＋紙のムラ */
+body:before{content:"";position:fixed;inset:0;z-index:15;pointer-events:none;mix-blend-mode:multiply;opacity:1;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='turbulence' baseFrequency='.035' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .47 0 0 0 0 .33 -14 0 0 0 1.05'/%3E%3C/filter%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008' numOctaves='3' seed='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .42 0 0 0 0 .3 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23m)'/%3E%3Crect width='320' height='320' filter='url(%23f)' opacity='.16'/%3E%3C/svg%3E")}
+.pick .pic{width:64px;height:64px;margin-bottom:12px}
+@media (min-width:960px){.pick .pic{width:84px;height:84px}}
+
+/* 見出し画像（案D-0 / Kaisei Opti Bold パス化SVG）: 幅は親のfont-size×--k、はみ出す時は縮む */
+.hi img{display:block;height:auto;width:calc(var(--k)*1em);max-width:100%}
+.hi.ctr img{margin:0 auto}
+.hi-hero{margin:0 0 20px}.hi-hero img{margin-top:2px}
+.hi-story{font-size:26px}.hi-choice{font-size:26px}.hi-drinks{font-size:28px}.hi-maker{font-size:26px}.hi-where{font-size:30px}.hi-biz{font-size:24px}
+@media (min-width:960px){.hi-story{font-size:36px}.hi-choice{font-size:40px}.hi-drinks{font-size:44px}.hi-maker{font-size:38px}.hi-where{font-size:44px}.hi-biz{font-size:34px}.hi-hero{margin-bottom:28px}}
+
+/* 2択: アイコン→丸写真 */
+.pick .ph-r{display:block;width:104px;height:104px;border-radius:50%;overflow:hidden;margin-bottom:14px;box-shadow:0 0 0 4px rgba(255,255,255,.7),0 10px 18px -8px rgba(42,38,34,.45)}
+.pick .ph-r img{display:block;width:100%;height:100%;object-fit:cover;object-position:30% 50%}
+@media (min-width:960px){.pick .ph-r{width:148px;height:148px}}
+/* 区切りの粒: 波形の高さの中央に */
+.krow{top:50%;transform:translate(-50%,-50%)}
+/* 2択セクションの上下を詰める */
+#choice.sec{padding-top:44px;padding-bottom:52px}
+@media (min-width:960px){#choice.sec{padding-top:64px;padding-bottom:96px}}
+.pick .nm{display:flex;align-items:flex-end;min-height:52px}
+@media (min-width:960px){.pick .nm{min-height:73px}}
