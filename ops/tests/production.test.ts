@@ -44,6 +44,16 @@ describe("需給計算と仕込み推奨", () => {
     expect(r.shortfall).toBe(1500);
     expect(r.recommendation).toEqual({ bottles: 1500, startBy: "2027-02-01", urgent: false });
   });
+  it("安全在庫 = 確定需要 × 安全在庫率（本番の初期値は20%・他の前提は0）", () => {
+    const rows = planProduction({
+      today: T, settings: DEFAULT_SETTINGS, ttOnHand: 0, orders: [order(500, "2027-05")],
+      customers: [], batches: [batch("b1", "完成・保管中", 500, "2027-12-01")],
+    });
+    const r = rows.find((x) => x.month === "2027-05")!;
+    expect(r).toMatchObject({ demand: 500, closing: 0, safety: 100, shortfall: 100 });
+    expect(r.recommendation?.bottles).toBe(100);
+    expect(rows.filter((x) => x.month !== "2027-05").every((x) => x.shortfall === 0 && x.expected === 0)).toBe(true);
+  });
   it("仕込み中のバッチは完成予定月に供給される", () => {
     const rows = planProduction({
       today: T, settings: S, ttOnHand: 0, orders: [], customers: [],

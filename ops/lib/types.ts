@@ -141,7 +141,8 @@ export interface Settings {
   termsUrl: string;
   publicStoresShowAddress: boolean;
   realisationRate: number; // 月間取引予定数の実現率
-  safetyStock: number; // 720ml換算本数
+  safetyStock: number; // 720ml換算本数（固定分）
+  safetyRate: number; // 安全在庫 = 確定需要 × この割合 ＋ safetyStock
   productionLeadMonths: number;
   minBatchBottles: number;
   takeBackMonths: number;

@@ -84,7 +84,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <h2 style={{ marginTop: 0 }}>仕込み計画</h2>
             <div className="grid cols-2">
               <N name="realisationRatePct" label="月間予定の実現率" v={Math.round(s.realisationRate * 100)} unit="%" />
-              <N name="safetyStock" label="安全在庫（720ml換算）" v={s.safetyStock} unit="本" />
+              <N name="safetyRatePct" label="安全在庫（確定需要に上乗せ）" v={Math.round(s.safetyRate * 100)} unit="%" />
+              <N name="safetyStock" label="安全在庫の固定分（720ml換算）" v={s.safetyStock} unit="本" />
               <N name="productionLeadMonths" label="仕込みリードタイム" v={s.productionLeadMonths} unit="か月" />
               <N name="minBatchBottles" label="最小ロット" v={s.minBatchBottles} unit="本" />
               <N name="takeBackMonths" label="引取期限（完成から）" v={s.takeBackMonths} unit="か月" />

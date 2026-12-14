@@ -33,7 +33,7 @@ export default async function Production({ searchParams }: { searchParams: Promi
 
       <h2>需給見通し（720ml換算・本）</h2>
       <p className="small muted">
-        見込み需要 = 承認済み取引先の月間取引予定数 × 実現率 {Math.round(s.realisationRate * 100)}% ／ 安全在庫 {n(s.safetyStock)}本 ／
+        見込み需要 = 承認済み取引先の月間取引予定数 × 実現率 {Math.round(s.realisationRate * 100)}% ／ 安全在庫 確定需要の{Math.round(s.safetyRate * 100)}%{s.safetyStock ? `＋${n(s.safetyStock)}本` : ""} ／
         仕込みリードタイム {s.productionLeadMonths}か月 ／ 最小ロット {n(s.minBatchBottles)}本 ／ 現在の供給: 完成原酒 {n(batches.filter((b) => b.status === "完成・保管中").reduce((a, b) => a + b.remaining, 0))}本 + TT手元 {n(ttOnHand)}本 ／ <a href="/admin/settings">前提の数字を設定で変更</a>
       </p>
       <div className="table-wrap"><table>
