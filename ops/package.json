@@ -12,9 +12,9 @@
     "@anthropic-ai/sdk": "^0.60.0",
     "@line/bot-sdk": "^10.0.0",
     "@supabase/supabase-js": "^2.50.0",
-    "next": "15.5.4",
-    "react": "19.1.1",
-    "react-dom": "19.1.1",
+    "next": "15.5.29",
+    "react": "19.1.10",
+    "react-dom": "19.1.10",
     "stripe": "^18.5.0"
   },
   "devDependencies": {
@@ -23,5 +23,8 @@
     "@types/react-dom": "^19.0.0",
     "typescript": "^5.6.0",
     "vitest": "^3.2.0"
+  },
+  "overrides": {
+    "postcss": "^8.5.34"
   }
 }
