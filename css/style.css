@@ -354,6 +354,6 @@ section.wv{scroll-margin-top:28px}
 .fvd .sp{display:none}
 @media(max-width:959px){
   .fvd .pc{display:none}.fvd .sp{display:block}
-  .fvd .lf{left:232px;right:auto;top:212px;height:165px;transform:rotate(16deg)}
+  .fvd .lf{left:288px;right:auto;top:255px;height:120px;transform:rotate(12deg)}
 }
 @media(min-width:960px) and (max-width:1279px){.fvd .k.pc:nth-of-type(2),.fvd .k.pc:nth-of-type(4){display:none}}
