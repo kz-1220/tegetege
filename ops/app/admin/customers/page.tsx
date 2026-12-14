@@ -1,6 +1,7 @@
 import { ActionForm } from "../../action-form";
 import { getStore } from "@/lib/store";
 import { fullAddress } from "@/lib/shops";
+import { mapLink, shopDisplayName } from "@/lib/shop-listing";
 import { formatJa } from "@/lib/dates";
 import { Sample, ErrorBox, itemsText } from "../../ui";
 import { linkCode } from "@/lib/admin-ops";
@@ -76,15 +77,22 @@ export default async function Customers({ searchParams }: { searchParams: Promis
           </div>
           <div className="table-wrap" style={{ marginTop: 8 }}>
             <table>
-              <thead><tr><th>店舗</th><th>住所</th><th>電話</th><th>配送先</th><th>LP掲載</th></tr></thead>
+              <thead><tr><th>店舗</th><th>住所</th><th>電話</th><th>配送先</th><th>公式サイトの掲載内容</th><th>公式サイトに載せる</th></tr></thead>
               <tbody>{c.shops.map((sh) => (
                 <tr key={sh.id}>
                   <td>{sh.name}</td><td>〒{sh.postalCode} {fullAddress(sh)}</td><td>{sh.phone}</td><td>{sh.isDelivery ? "✓" : "—"}</td>
+                  <td className="small">
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      {sh.photoUrl ? <img src={sh.photoUrl} alt="" style={{ width: 64, height: 36, objectFit: "cover", borderRadius: 4 }} /> : <span className="muted" style={{ width: 64 }}>写真なし</span>}
+                      <div><b>{shopDisplayName(sh)}</b> {sh.category ? <span className="badge">{sh.category}</span> : <span style={{ color: "var(--red)" }}>業態未入力</span>}
+                        <div>{sh.instagramUrl ? <a href={sh.instagramUrl} target="_blank" rel="noopener noreferrer">Instagram</a> : <span className="muted">Instagramなし</span>} ／ <a href={mapLink(sh)} target="_blank" rel="noopener noreferrer">地図{sh.mapUrl ? "" : "（住所から）"}</a></div></div>
+                    </div>
+                  </td>
                   <td>
                     {sh.listingConsent ? (
                       <ActionForm action={toggleListedAction} className="inline"><input type="hidden" name="id" value={c.id} /><input type="hidden" name="shopId" value={sh.id} />
-                        <button className={sh.listed ? "" : "secondary"} disabled={!c.approved}>{sh.listed ? "掲載中" : "未掲載"}</button></ActionForm>
-                    ) : <span className="small muted">同意なし</span>}
+                        <button className={sh.listed ? "" : "secondary"} disabled={!sh.listed && (!c.approved || !sh.category)} title={!c.approved ? "取引承認後に載せられます" : !sh.category ? "業態を入力すると載せられます" : ""}>{sh.listed ? "ON（掲載中）" : "OFF"}</button></ActionForm>
+                    ) : <span className="small muted">掲載の同意なし</span>}
                   </td>
                 </tr>
               ))}</tbody>
@@ -92,7 +100,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
           </div>
         </div>
       ))}
-      <p className="small muted">新規の取引先は、LINEで話しかけると届く登録フォーム（/register）から申請されるほか、「取引先を登録」から管理画面で直接登録できます。LINE未連携の取引先は、トークで「連携 ＋コード」を送ってもらうと紐づきます。LP掲載中の店舗は <a href="/api/public/stores">/api/public/stores</a> で公開されます。</p>
+      <p className="small muted">新規の取引先は、LINEで話しかけると届く登録フォーム（/register）から申請されるほか、「取引先を登録」から管理画面で直接登録できます。LINE未連携の取引先は、トークで「連携 ＋コード」を送ってもらうと紐づきます。「公式サイトに載せる」を ON にした店舗は、LPの「飲めるお店」に表示されます（公開API <a href="/api/public/stores">/api/public/stores</a>。担当者・電話・メールは出しません）。</p>
     </>
   );
 }

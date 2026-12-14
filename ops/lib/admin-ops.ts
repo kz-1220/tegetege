@@ -3,11 +3,16 @@ import type { Customer, OrderItem, Shop } from "./types";
 import type { Store } from "./store/types";
 import { PREFECTURES, normalizeInvoiceNo, phoneOk, toKatakana } from "./registration";
 import { syncLegacy } from "./shops";
+import { validateListing } from "./shop-listing";
+import { saveShopPhoto } from "./photos";
 
 /** 管理画面から入力する店舗（空行は無視） */
 export interface ShopRow {
   id: string; name: string; postalCode: string; prefecture: string; address: string; phone: string;
   isDelivery: boolean; listingConsent: boolean; remove: boolean;
+  displayName: string; category: string; instagramUrl: string; mapUrl: string;
+  /** 新しく選んだ写真（data URL）／写真を消す */
+  photoData: string; photoRemove: boolean;
 }
 export interface AdminCustomerInput {
   companyName: string; companyKana: string; representative: string; contactName: string; contactPhone: string;
@@ -37,6 +42,7 @@ export function validateShopRows(rows: ShopRow[]): { shops: ShopRow[]; errors: s
     if (!s.address.trim()) e.push(`${l}: 住所を入力してください`);
     if (s.postalCode.trim() && !/^\d{3}-?\d{4}$/.test(s.postalCode.normalize("NFKC").trim())) e.push(`${l}: 郵便番号は7桁で入力してください`);
     if (s.phone.trim() && !phoneOk(s.phone)) e.push(`${l}: 電話番号の形式が正しくありません`);
+    validateListing(s, l, e, { requireDisplay: false });
   });
   if (!shops.length) e.push("店舗（配送先）を1つ以上入力してください");
   else if (!shops.some((s) => s.isDelivery)) e.push("配送先として使う店舗を1つ以上選んでください");
@@ -46,12 +52,19 @@ export function validateShopRows(rows: ShopRow[]): { shops: ShopRow[]; errors: s
 export function toShops(rows: ShopRow[], existing: Shop[] = []): Shop[] {
   return rows.map((s) => {
     const old = existing.find((x) => x.id === s.id);
+    const l = validateListing(s, "", [], { requireDisplay: false });
     return {
       id: old?.id ?? crypto.randomUUID(), name: s.name.trim(), postalCode: s.postalCode.normalize("NFKC").trim(), prefecture: s.prefecture,
       address: s.address.trim(), phone: s.phone.normalize("NFKC").trim(), isDelivery: s.isDelivery, listingConsent: s.listingConsent,
-      listed: s.listingConsent ? old?.listed ?? false : false,
+      listed: s.listingConsent && !!l.category ? old?.listed ?? false : false,
+      ...l, photoUrl: s.photoRemove ? null : old?.photoUrl ?? null,
     };
   });
+}
+
+/** 新しく選ばれた写真を保存して photoUrl を差し替える（rows と shops は同じ並び） */
+export async function attachPhotos(rows: ShopRow[], shops: Shop[]): Promise<Shop[]> {
+  return Promise.all(shops.map(async (s, i) => (rows[i]?.photoData && !rows[i].photoRemove ? { ...s, photoUrl: await saveShopPhoto(s.id, rows[i].photoData) } : s)));
 }
 
 /**

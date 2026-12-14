@@ -78,7 +78,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <N name="tasting720" label="試飲 720ml" v={s.tastingItems.find((i) => i.product === "720")?.quantity ?? 0} unit="本" />
               <N name="tasting1800" label="試飲 1,800ml" v={s.tastingItems.find((i) => i.product === "1800")?.quantity ?? 0} unit="本" />
             </div>
-            <label className="check"><input type="checkbox" name="publicStoresShowAddress" defaultChecked={s.publicStoresShowAddress} /> 取扱店の公開APIに住所（番地まで）を含める</label>
             <label>取引条件ページURL<input name="termsUrl" defaultValue={s.termsUrl} style={{ width: "100%" }} /></label>
           </div>
           <div className="card">

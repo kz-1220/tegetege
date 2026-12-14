@@ -11,7 +11,7 @@ import { todayJST } from "@/lib/dates";
 import { normalizeInvoiceNo } from "@/lib/registration";
 import { EQ720 } from "@/lib/types";
 import * as prodSvc from "@/lib/production-service";
-import { readItems, toShops, validateAdminCustomer, validateShopRows, type ShopRow } from "@/lib/admin-ops";
+import { attachPhotos, readItems, toShops, validateAdminCustomer, validateShopRows, type ShopRow } from "@/lib/admin-ops";
 import { syncLegacy } from "@/lib/shops";
 
 function readShopRows(f: FormData): ShopRow[] {
@@ -20,6 +20,8 @@ function readShopRows(f: FormData): ShopRow[] {
     id: str(f, `shop${i}.id`), name: str(f, `shop${i}.name`), postalCode: str(f, `shop${i}.postalCode`), prefecture: str(f, `shop${i}.prefecture`),
     address: str(f, `shop${i}.address`), phone: str(f, `shop${i}.phone`), isDelivery: f.get(`shop${i}.isDelivery`) === "on",
     listingConsent: f.get(`shop${i}.listingConsent`) === "on", remove: f.get(`shop${i}.remove`) === "on",
+    displayName: str(f, `shop${i}.displayName`), category: str(f, `shop${i}.category`), instagramUrl: str(f, `shop${i}.instagramUrl`),
+    mapUrl: str(f, `shop${i}.mapUrl`), photoData: str(f, `shop${i}.photoData`), photoRemove: f.get(`shop${i}.photoRemove`) === "on",
   }));
 }
 
@@ -94,7 +96,7 @@ export async function saveCustomerAction(f: FormData) {
       contactName: str(f, "contactName"), phone: str(f, "phone"), contactEmail: str(f, "contactEmail"),
       billingEmail: str(f, "billingEmail"), invoiceRegNo: inv, kanaName: str(f, "kanaName"),
       virtualAccount: str(f, "virtualAccount") || null, monthlyVolume: num(f, "monthlyVolume"), note: str(f, "note"), usualItems: usual,
-      shops: toShops(shops, c.shops),
+      shops: await attachPhotos(shops, toShops(shops, c.shops)),
     }));
   });
 }
@@ -111,7 +113,7 @@ export async function createCustomerAction(f: FormData) {
   if (!v.ok) return { error: v.errors.join(" ／ ") };
   const c = { ...v.customer, tastingEnabled: f.get("tasting") === "on" };
   return run(`/admin/customers?created=${c.id}`, async () => {
-    await store.saveCustomer(c);
+    await store.saveCustomer({ ...c, shops: await attachPhotos(validateShopRows(readShopRows(f)).shops, c.shops) });
     if (f.get("approveNow") === "on") await svc.approveCustomer(store, c.id);
   });
 }
@@ -178,7 +180,6 @@ export async function saveSettingsAction(f: FormData) {
       issuerAddress: str(f, "issuerAddress"),
       tastingEnabled: f.get("tastingEnabled") === "on",
       tastingItems: (["720", "1800"] as ProductCode[]).map((p) => ({ product: p, quantity: num(f, `tasting${p}`) })).filter((i) => i.quantity > 0),
-      publicStoresShowAddress: f.get("publicStoresShowAddress") === "on",
       termsUrl: str(f, "termsUrl") || "/terms",
       realisationRate: num(f, "realisationRatePct") / 100,
       safetyStock: num(f, "safetyStock"),
@@ -318,7 +319,9 @@ export async function toggleListedAction(f: FormData) {
     if (!c) return;
     const shopId = str(f, "shopId");
     const shop = c.shops.find((s) => s.id === shopId);
-    if (shop && !shop.listingConsent && !shop.listed) throw new Error("掲載に同意していない店舗は掲載できません");
+    if (shop && !shop.listed && !c.approved) throw new Error("取引承認前の取引先は公式サイトに載せられません");
+    if (shop && !shop.listed && !shop.listingConsent) throw new Error("掲載に同意していない店舗は公式サイトに載せられません");
+    if (shop && !shop.listed && !shop.category) throw new Error(`「${shop.name}」の業態が未入力です。編集から業態を選んでください`);
     await getStore().saveCustomer({ ...c, shops: c.shops.map((s) => (s.id === shopId ? { ...s, listed: !s.listed } : s)) });
   });
 }

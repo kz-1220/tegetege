@@ -4,7 +4,8 @@ import { approveCustomer, createOrderByAdmin, handleText } from "@/lib/orders";
 import { MemoryStore } from "@/lib/store/memory";
 import { seedData } from "@/lib/store/seed";
 
-const row = (x: Partial<ShopRow> = {}): ShopRow => ({ id: "", name: "梅田店", postalCode: "", prefecture: "大阪府", address: "大阪市北区梅田1-1", phone: "", isDelivery: true, listingConsent: false, remove: false, ...x });
+const row = (x: Partial<ShopRow> = {}): ShopRow => ({ id: "", name: "梅田店", postalCode: "", prefecture: "大阪府", address: "大阪市北区梅田1-1", phone: "", isDelivery: true, listingConsent: false, remove: false,
+  displayName: "", category: "", instagramUrl: "", mapUrl: "", photoData: "", photoRemove: false, ...x });
 const blank = row({ name: "", prefecture: "", address: "", isDelivery: false });
 const input: AdminCustomerInput = {
   companyName: "炭火 テスト", companyKana: "", representative: "", contactName: "", contactPhone: "", contactEmail: "", billingEmail: "",
@@ -82,5 +83,32 @@ describe("店舗の都道府県", () => {
     expect(r.ok && r.customer.shops[0]).toMatchObject({ prefecture: "兵庫県", address: "神戸市中央区1-1" });
     const e = validateAdminCustomer({ ...input, shops: [row({ prefecture: "", address: "神戸市中央区1-1" })] });
     expect(!e.ok && e.errors.join()).toContain("都道府県を選択");
+  });
+});
+
+describe("公式サイト掲載の項目", () => {
+  it("Instagram は instagram.com だけ、地図は Google マップだけ受け付け、正規化する", async () => {
+    const { normalizeInstagram, normalizeMapUrl, mapLink } = await import("@/lib/shop-listing");
+    expect(normalizeInstagram("instagram.com/tegetege")).toBe("https://www.instagram.com/tegetege");
+    expect(normalizeInstagram("https://example.com/tegetege")).toBeNull();
+    expect(normalizeInstagram("")).toBe("");
+    expect(normalizeMapUrl("https://maps.app.goo.gl/abc")).toBe("https://maps.app.goo.gl/abc");
+    expect(normalizeMapUrl("https://www.google.com/maps/place/x")).toContain("google.com/maps");
+    expect(normalizeMapUrl("https://evil.example/maps")).toBeNull();
+    expect(mapLink({ mapUrl: "", prefecture: "大阪府", address: "大阪市北区1-1" })).toBe("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("大阪府大阪市北区1-1"));
+  });
+  it("登録フォーム: 店名（表示用）と業態は必須、不正なURLはエラー", async () => {
+    const { validateRegistration } = await import("@/lib/registration");
+    const base = { companyName: "株式会社テスト", companyKana: "テスト", representative: "代表", contactName: "担当", contactPhone: "090-1234-5678",
+      contactEmail: "a@example.com", billingEmail: "", invoiceRegNo: "", transferKana: "テスト", monthlyVolume: "0", agreeTerms: true, confirmBusiness: true, confirmAdult: true };
+    const sh = { name: "本店", postalCode: "530-0001", prefecture: "大阪府", address: "大阪市北区1-1", phone: "06-1234-5678", isDelivery: true, listingConsent: true,
+      displayName: "", category: "", instagramUrl: "https://example.com/x", mapUrl: "", photoData: "" };
+    const r = validateRegistration({ ...base, shops: [sh] });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join()).toMatch(/店名（表示用）.*業態.*Instagram/);
+  });
+  it("業態のない店舗は「公式サイトに載せる」にならない", () => {
+    const r = validateAdminCustomer({ ...input, shops: [row({ listingConsent: true, category: "" })] });
+    expect(r.ok && r.customer.shops[0].listed).toBe(false);
   });
 });

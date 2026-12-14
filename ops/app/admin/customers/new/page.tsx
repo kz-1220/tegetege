@@ -27,7 +27,7 @@ export default async function NewCustomer({ searchParams }: { searchParams: Prom
         </div>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>店舗</h2>
-          <ShopRows shops={[]} blank={3} />
+          <ShopRows shops={[]} blank={2} />
         </div>
         <div className="card">
           <label className="check"><input type="checkbox" name="confirmed" /> 取引条件への同意・飲食店等の事業者であること・ご注文者が20歳以上であることを確認した <span style={{ color: "var(--red)" }}>*</span></label>

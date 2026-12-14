@@ -8,7 +8,8 @@ import { MemoryStore } from "@/lib/store/memory";
 import { seedData } from "@/lib/store/seed";
 import type { Customer, Order } from "@/lib/types";
 
-const shop = (name: string, extra = {}) => ({ name, postalCode: "530-0001", prefecture: "大阪府", address: "大阪市北区梅田1-1", phone: "06-1234-5678", isDelivery: true, listingConsent: false, ...extra });
+const shop = (name: string, extra = {}) => ({ name, postalCode: "530-0001", prefecture: "大阪府", address: "大阪市北区梅田1-1", phone: "06-1234-5678", isDelivery: true, listingConsent: false,
+  displayName: name, category: "居酒屋", instagramUrl: "", mapUrl: "", photoData: "", ...extra });
 const base: RegistrationInput = {
   companyName: "株式会社テスト", companyKana: "かぶしきがいしゃてすと", representative: "代表 太郎", contactName: "担当 花子",
   contactPhone: "090-1234-5678", contactEmail: "a@example.com", billingEmail: "", invoiceRegNo: "", transferKana: "ｶ)ﾃｽﾄ",
@@ -98,14 +99,15 @@ describe("取引承認の特典", () => {
   });
   it("公開店舗APIは同意＋掲載中＋取引承認済みのみ、連絡先を含まない", () => {
     const mk = (approved: boolean, shops: Customer["shops"]) => ({ approved, shops } as Customer);
-    const s = (name: string, listingConsent: boolean, listed: boolean) =>
-      ({ id: name, name, postalCode: "1", prefecture: "大阪府", address: "大阪市北区梅田1-1", phone: "06-0000-0000", isDelivery: true, listingConsent, listed });
+    const s = (name: string, listingConsent: boolean, listed: boolean, extra = {}) =>
+      ({ id: name, name, postalCode: "1", prefecture: "大阪府", address: "大阪市北区梅田1-1", phone: "06-0000-0000", isDelivery: true, listingConsent, listed,
+        displayName: "", category: "居酒屋", photoUrl: null, instagramUrl: "", mapUrl: "", ...extra });
     const out = publicStores([
-      mk(true, [s("A", true, true), s("B", true, false), s("C", false, true)]),
+      mk(true, [s("A", true, true, { displayName: "A 表示名", instagramUrl: "https://www.instagram.com/a/" }), s("B", true, false), s("C", false, true)]),
       mk(false, [s("D", true, true)]),
-    ], false);
-    expect(out).toEqual([{ name: "A", prefecture: "大阪府", city: "大阪市" }]);
+    ]);
+    expect(out).toEqual([{ name: "A 表示名", category: "居酒屋", prefecture: "大阪府", city: "大阪市", address: "大阪市北区梅田1-1", photoUrl: null,
+      instagramUrl: "https://www.instagram.com/a/", mapUrl: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("大阪府大阪市北区梅田1-1") }]);
     expect(JSON.stringify(out)).not.toContain("06-");
-    expect(publicStores([mk(true, [s("A", true, true)])], true)[0].address).toBe("大阪府大阪市北区梅田1-1");
   });
 });

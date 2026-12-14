@@ -1,5 +1,6 @@
 import type { Customer, Order, OrderItem, Route, OrderStatus, ShippingInstruction } from "../types";
 import { DEFAULT_SETTINGS, DEMO_PRODUCTION_SETTINGS } from "../settings";
+import { LISTING_DEFAULTS } from "../shop-listing";
 import { addDays, addMonths, todayJST } from "../dates";
 import { computePricing } from "../pricing";
 import { prefectureOf } from "../routing";
@@ -19,7 +20,7 @@ export function seedData(today = todayJST()): MemoryData {
       companyKana: kanaName, representative: contactName, contactEmail: `${id}@example.com`, billingEmail: `${id}@example.com`,
       invoiceRegNo: "", monthlyVolume, termsAgreedAt: created, tastingEnabled: true, tastingOrderId: approved ? "done" : null,
       shops: [{ id: `${id}-s1`, name: storeName, postalCode, prefecture: pref, address: address.slice(pref.length), phone,
-        isDelivery: true, listingConsent: listed, listed }],
+        isDelivery: true, listingConsent: listed, listed, ...LISTING_DEFAULTS, displayName: storeName, category: /バル/.test(storeName) ? "バル" : "居酒屋" }],
       note: "", sample: true, createdAt: created,
     };
   };
@@ -36,9 +37,9 @@ export function seedData(today = todayJST()): MemoryData {
   c2.storeName = "株式会社なにわ炭火（サンプル）";
   c2.monthlyVolume = 240;
   c2.shops = [
-    { ...c2.shops[0], name: "炭火焼 なにわ 難波店", listingConsent: true, listed: true },
+    { ...c2.shops[0], name: "炭火焼 なにわ 難波店", displayName: "炭火焼 なにわ 難波店", listingConsent: true, listed: true, instagramUrl: "https://www.instagram.com/example/" },
     { id: "c2-s2", name: "炭火焼 なにわ 梅田店", postalCode: "530-0012", prefecture: "大阪府", address: "大阪市北区芝田2-2-2",
-      phone: "06-6000-0022", isDelivery: true, listingConsent: true, listed: false },
+      phone: "06-6000-0022", isDelivery: true, listingConsent: true, listed: false, ...LISTING_DEFAULTS, displayName: "炭火焼 なにわ 梅田店", category: "居酒屋" },
   ];
   customers.find((c) => c.id === "c6")!.tastingEnabled = true;
 

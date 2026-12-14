@@ -28,11 +28,22 @@ export interface Shop {
   address: string; // 都道府県より後
   phone: string;
   isDelivery: boolean;
-  /** LP掲載への同意（お客様） */
+  /** 公式サイト・インスタへの掲載への同意（お客様） */
   listingConsent: boolean;
-  /** 掲載中（管理者が切替） */
+  /** 公式サイトに載せる（管理者が切替。同意がある店だけ） */
   listed: boolean;
+  /** 公式サイトでの表示名（空なら name） */
+  displayName: string;
+  /** 業態（SHOP_CATEGORIES） */
+  category: string;
+  /** 写真のURL（なければLPでは商品写真） */
+  photoUrl: string | null;
+  instagramUrl: string;
+  /** 空なら住所から Google マップの検索URLを作る */
+  mapUrl: string;
 }
+
+export const SHOP_CATEGORIES = ["居酒屋", "バー", "バル", "レストラン", "酒販店", "その他"] as const;
 
 /** 取引先（会社）。storeName/address/postalCode/phone は旧データ互換（代表店舗の値） */
 export interface Customer {
