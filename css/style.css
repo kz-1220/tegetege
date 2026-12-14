@@ -1,4 +1,4 @@
-:root{--y:#F0B323;--y2:#F6CF6A;--c:#F6F1E6;--c2:#ECE4D2;--k:#2A2622;--k2:#5A534B;--line:#D9D0BE;--pad:22px}
+:root{--y:#F0B323;--y2:#F6CF6A;--c:#F7EDE3;--c2:#ECE4D2;--k:#2A2622;--k2:#5A534B;--line:#D9D0BE;--pad:22px}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 body{background:var(--c);font-family:"Noto Sans JP","Noto Sans CJK JP",sans-serif;color:var(--k);-webkit-font-smoothing:antialiased;overflow-x:hidden}
@@ -339,8 +339,8 @@ section.wv{scroll-margin-top:28px}
 /* 質感 */
 .tx{position:relative;isolation:isolate}
 .tx::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background-image:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0) 55%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='800'%3E%3Cfilter id='b' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006' numOctaves='3' seed='21' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0.3 0 0 -0.12'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23b)'/%3E%3C/svg%3E");
-  background-size:100% 100%,800px 800px;background-repeat:no-repeat,repeat;background-position:0 0,0 calc(var(--ty,0px)*-1)}
+  background-image:url("../images/paper.jpg");background-size:1024px 1024px;background-repeat:repeat;background-position:0 calc(var(--ty,0px)*-1);mix-blend-mode:soft-light}
+.tx::before{opacity:.55}.hero.tx::before{opacity:.25}
 @media (max-width:959px){.hero .ph picture{display:block;width:100%}.hero .ph img{margin:0 auto}}
 @media (min-width:960px){.pick .nm{min-height:2.9em;align-items:flex-start}}
 
@@ -366,3 +366,11 @@ h2.hi::before{content:"";position:absolute;left:0;right:0;bottom:0;height:1.6px;
 h2.hi::after{content:"";position:absolute;left:50%;bottom:-9px;width:16px;height:19px;margin-left:-8px;
   background:url("../svg/kernel.svg") center/contain no-repeat}
 .nw{white-space:nowrap}
+
+/* FVのクリーム色の丸（上に紙の質感が重なる） */
+.hero .dots.fvc{display:block!important;position:absolute;inset:0;z-index:-2;pointer-events:none}
+.hero .dots.fvc i{background:var(--c)}
+.hero .dots.fvc i.y{background:var(--y2)}
+@media(max-width:959px){.hero .dots.fvc i:first-child{width:170px!important;height:170px!important;right:-60px!important;top:-60px!important}.hero .dots.fvc i.y{width:120px!important;height:120px!important;left:-50px!important;bottom:-40px!important}}
+@media(min-width:960px){.hero .dots.fvc i:first-child{width:480px!important;height:480px!important;right:auto!important;left:calc(50% - 90px)!important;top:-60px!important}}
+@media(min-width:960px) and (max-width:1279px){.hero .dots.fvc i:first-child{width:400px!important;height:400px!important;left:calc(50% + 10px)!important}}
