@@ -1,5 +1,5 @@
 import type { Customer, Order, OrderItem, Route, OrderStatus, ShippingInstruction } from "../types";
-import { DEFAULT_SETTINGS } from "../settings";
+import { DEFAULT_SETTINGS, DEMO_PRODUCTION_SETTINGS } from "../settings";
 import { addDays, addMonths, todayJST } from "../dates";
 import { computePricing } from "../pricing";
 import { prefectureOf } from "../routing";
@@ -8,7 +8,7 @@ import type { MemoryData } from "./memory";
 
 /** デモ用サンプルデータ（すべて架空。画面上は「サンプル」と表示） */
 export function seedData(today = todayJST()): MemoryData {
-  const s = { ...DEFAULT_SETTINGS, forecastPublishedAt: addDays(today, -8) + "T18:00:00+09:00" };
+  const s = { ...DEFAULT_SETTINGS, ...DEMO_PRODUCTION_SETTINGS, forecastPublishedAt: addDays(today, -8) + "T18:00:00+09:00" };
   const created = addDays(today, -40) + "T09:00:00+09:00";
   const cust = (id: string, storeName: string, kanaName: string, contactName: string, phone: string, postalCode: string, address: string,
     usual: OrderItem[], approved = true, virtualAccount: string | null = null, monthlyVolume = 24, listed = false): Customer => {

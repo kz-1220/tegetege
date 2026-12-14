@@ -131,7 +131,7 @@ export async function saveSettingsAction(f: FormData) {
       termsUrl: str(f, "termsUrl") || "/terms",
       realisationRate: num(f, "realisationRatePct") / 100,
       safetyStock: num(f, "safetyStock"),
-      productionLeadMonths: num(f, "productionLeadMonths") || 3,
+      productionLeadMonths: Math.max(0, num(f, "productionLeadMonths")),
       minBatchBottles: num(f, "minBatchBottles"),
       takeBackMonths: num(f, "takeBackMonths") || 12,
       takeBackWarnDays: num(f, "takeBackWarnDays"),

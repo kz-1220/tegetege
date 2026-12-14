@@ -23,6 +23,7 @@ async function nextBatchNo(store: Store, today: string) {
 
 export async function createBatch(store: Store, plannedDate: string, bottles: number, note = "") {
   const s = await store.getSettings();
+  if (!(bottles > 0)) throw new Error("数量を入力してください");
   if (bottles < s.minBatchBottles) throw new Error(`最小ロットは ${s.minBatchBottles} 本です`);
   const b: Batch = {
     id: crypto.randomUUID(), batchNo: await nextBatchNo(store, todayJST()), plannedDate,

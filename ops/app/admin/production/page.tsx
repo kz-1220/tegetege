@@ -34,7 +34,7 @@ export default async function Production({ searchParams }: { searchParams: Promi
       <h2>需給見通し（720ml換算・本）</h2>
       <p className="small muted">
         見込み需要 = 承認済み取引先の月間取引予定数 × 実現率 {Math.round(s.realisationRate * 100)}% ／ 安全在庫 {n(s.safetyStock)}本 ／
-        仕込みリードタイム {s.productionLeadMonths}か月 ／ 最小ロット {n(s.minBatchBottles)}本 ／ 現在の供給: 完成原酒 {n(batches.filter((b) => b.status === "完成・保管中").reduce((a, b) => a + b.remaining, 0))}本 + TT手元 {n(ttOnHand)}本
+        仕込みリードタイム {s.productionLeadMonths}か月 ／ 最小ロット {n(s.minBatchBottles)}本 ／ 現在の供給: 完成原酒 {n(batches.filter((b) => b.status === "完成・保管中").reduce((a, b) => a + b.remaining, 0))}本 + TT手元 {n(ttOnHand)}本 ／ <a href="/admin/settings">前提の数字を設定で変更</a>
       </p>
       <div className="table-wrap"><table>
         <thead><tr><th>月</th><th className="num">確定需要</th><th className="num">見込み需要</th><th className="num">需要計</th><th className="num">月初残</th><th className="num">完成予定</th><th className="num">月末残</th><th className="num">不足</th><th>推奨仕込み</th></tr></thead>
@@ -86,7 +86,7 @@ export default async function Production({ searchParams }: { searchParams: Promi
       <form action={createBatchAction} className="inline card" style={{ marginTop: 12 }}>
         <b>仕込みを手動で追加</b>
         <label>仕込み予定日<input type="date" name="plannedDate" defaultValue={today} required /></label>
-        <label>数量（720ml換算）<input type="number" name="bottles" defaultValue={s.minBatchBottles} min={s.minBatchBottles} style={{ width: 100 }} /></label>
+        <label>数量（720ml換算）<input type="number" name="bottles" defaultValue={s.minBatchBottles || ""} min={Math.max(1, s.minBatchBottles)} required style={{ width: 100 }} /></label>
         <input name="note" placeholder="メモ" /><button className="secondary">追加</button>
       </form>
 

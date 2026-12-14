@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { planProduction, consumeBatches, takeBackWarnings, addMonthsDate } from "@/lib/production";
-import { DEFAULT_SETTINGS as S } from "@/lib/settings";
+import { DEFAULT_SETTINGS, DEMO_PRODUCTION_SETTINGS } from "@/lib/settings";
+const S = { ...DEFAULT_SETTINGS, ...DEMO_PRODUCTION_SETTINGS };
 import type { Batch, Customer, Order } from "@/lib/types";
 
 const T = "2026-12-08";
