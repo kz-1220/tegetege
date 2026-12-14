@@ -8,7 +8,7 @@ import { StatusBadge, Sample, ErrorBox } from "../../ui";
 import { normalizeKana } from "@/lib/payments/matching";
 import { markPaidRowAction, uploadCsvAction, applyTxAction, dismissTxAction, runJobsAction } from "../../actions";
 
-export default async function Payments({ searchParams }: { searchParams: Promise<{ error?: string; imported?: string; jobs?: string; q?: string; n?: string; matched?: string; dup?: string; skip?: string; reminded?: string; expired?: string }> }) {
+export default async function Payments({ searchParams }: { searchParams: Promise<{ error?: string; imported?: string; jobs?: string; q?: string; n?: string; matched?: string; dup?: string; skip?: string; reminded?: string; expired?: string; followups?: string }> }) {
   const sp = await searchParams;
   const store = getStore();
   const [orders, customers, txs, s, outbox] = await Promise.all([
@@ -35,7 +35,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
       <ErrorBox error={sp.error} />
       <p className="small muted">現在の方式: <b>{providerOf(s).label}</b>（設定で変更）</p>
       {sp.imported && <div className="notice">取り込みました：新しい入金 {sp.n ?? 0}件（うち自動で照合 {sp.matched ?? 0}件）／ 取り込み済みのため除外 {sp.dup ?? 0}件 ／ 読み飛ばした行 {sp.skip ?? 0}件{Number(sp.skip) > 0 && "（入金額が0・不正、または日付が読めない行）"}。照合済みの注文は「入金確認済」になり、出荷が解放されています。</div>}
-      {sp.jobs && <div className="notice">日次ジョブを実行しました：リマインド {sp.reminded ?? 0}件 ／ 期限切れ {sp.expired ?? 0}件。</div>}
+      {sp.jobs && <div className="notice">日次ジョブを実行しました：リマインド {sp.reminded ?? 0}件 ／ 期限切れ {sp.expired ?? 0}件 ／ 試飲のフォロー {sp.followups ?? 0}件。</div>}
       {adminNotices.length > 0 && (
         <div className="card"><b>管理者通知</b>{adminNotices.map((m) => <div key={m.id} className="small">・{m.text}</div>)}</div>
       )}
@@ -105,11 +105,11 @@ export default async function Payments({ searchParams }: { searchParams: Promise
         ))}{!recent.length && <tr><td colSpan={6} className="muted">まだありません</td></tr>}</tbody>
       </table></div>
 
-      <ActionForm action={runJobsAction} className="card" style={{ marginTop: 16 }} confirm="今日の日付でリマインド送信と期限切れ処理を実行します。期限を過ぎた注文は「期限切れ」になり、お客様にLINEが届きます。よろしいですか？">
+      <ActionForm action={runJobsAction} className="card" style={{ marginTop: 16 }} confirm="今日の日付で、振込のリマインド・期限切れ処理と、試飲のフォロー（到着から7日・連絡なし）を実行します。対象のお客様にLINEが届きます。よろしいですか？">
         <b>日次ジョブ（通常は毎朝 9:00 に自動実行）</b>
         <div className="inline" style={{ marginTop: 6 }}>
           {isDemoMode() && <label>基準日（デモのみ）<input type="date" name="today" defaultValue={today} /></label>}
-          <button className="secondary">リマインド・期限切れ処理を今すぐ実行</button>
+          <button className="secondary">リマインド・期限切れ・試飲フォローを今すぐ実行</button>
         </div>
       </ActionForm>
     </>

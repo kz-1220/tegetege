@@ -32,7 +32,6 @@ export default async function NewCustomer({ searchParams }: { searchParams: Prom
         <div className="card">
           <label className="check"><input type="checkbox" name="confirmed" /> 取引条件への同意・飲食店等の事業者であること・ご注文者が20歳以上であることを確認した <span style={{ color: "var(--red)" }}>*</span></label>
           <label className="check"><input type="checkbox" name="approveNow" defaultChecked /> 登録と同時に取引承認する</label>
-          <label className="check"><input type="checkbox" name="tasting" defaultChecked /> 取引承認時に試飲用ボトルを送る（設定で送付オンの場合）</label>
         </div>
         <button>登録</button> <a className="btn secondary" href="/admin/customers">戻る</a>
       </ActionForm>

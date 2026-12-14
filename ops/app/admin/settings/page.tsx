@@ -71,8 +71,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </div>
         <div className="grid cols-2">
           <div className="card">
-            <h2 style={{ marginTop: 0 }}>取引承認の特典</h2>
-            <label className="check"><input type="checkbox" name="tastingEnabled" defaultChecked={s.tastingEnabled} /> 取引承認時に試飲用ボトルを無料で送る（取引先ごとにも切替可）</label>
+            <h2 style={{ marginTop: 0 }}>試飲</h2>
+            <label className="check"><input type="checkbox" name="tastingEnabled" defaultChecked={s.tastingEnabled} /> LINEで試飲の申込を受け付ける（1店舗1回・承認してから発送）</label>
+            <p className="small muted">1回の試飲で送る本数（TT在庫から発送）。到着から7日間お客様から連絡がなければ、フォローのLINEを自動で送ります。</p>
             <div className="grid cols-2">
               <N name="tasting720" label="試飲 720ml" v={s.tastingItems.find((i) => i.product === "720")?.quantity ?? 0} unit="本" />
               <N name="tasting1800" label="試飲 1,800ml" v={s.tastingItems.find((i) => i.product === "1800")?.quantity ?? 0} unit="本" />

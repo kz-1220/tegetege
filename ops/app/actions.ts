@@ -11,6 +11,7 @@ import { todayJST } from "@/lib/dates";
 import { normalizeInvoiceNo } from "@/lib/registration";
 import { EQ720 } from "@/lib/types";
 import * as prodSvc from "@/lib/production-service";
+import * as tasting from "@/lib/tastings";
 import { attachPhotos, readItems, toShops, validateCompanyEdit, validateAdminCustomer, validateShopRows, type ShopRow } from "@/lib/admin-ops";
 import { syncLegacy } from "@/lib/shops";
 
@@ -112,7 +113,7 @@ export async function createCustomerAction(f: FormData) {
     monthlyVolume: str(f, "monthlyVolume"), note: str(f, "note"), shops: readShopRows(f), confirmed: f.get("confirmed") === "on",
   });
   if (!v.ok) return { error: v.errors.join(" ／ ") };
-  const c = { ...v.customer, tastingEnabled: f.get("tasting") === "on" };
+  const c = v.customer;
   return run(`/admin/customers?created=${c.id}`, async () => {
     await store.saveCustomer({ ...c, shops: await attachPhotos(validateShopRows(readShopRows(f)).shops, c.shops) });
     if (f.get("approveNow") === "on") await svc.approveCustomer(store, c.id);
@@ -314,8 +315,10 @@ export async function runJobsAction(f: FormData) {
   await requireRole("admin");
   let q = "";
   try {
-    const r = await pay.runPaymentJobs(getStore(), (isDemoMode() && str(f, "today")) || todayJST());
-    q = `reminded=${r.reminded.length}&expired=${r.expired.length}`;
+    const day = (isDemoMode() && str(f, "today")) || todayJST();
+    const r = await pay.runPaymentJobs(getStore(), day);
+    const t = await tasting.runTastingJobs(getStore(), day);
+    q = `reminded=${r.reminded.length}&expired=${r.expired.length}&followups=${t.followupsSent.length}`;
   } catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
   back(`/admin/payments?jobs=1&${q}`);
 }
@@ -388,4 +391,43 @@ export async function markPaidRowAction(f: FormData) {
     if (!o) throw new Error("注文が見つかりません");
     await svc.markPaid(getStore(), o.id, o.total, "管理者が入金確認（振込）");
   });
+}
+
+// ---- 試飲（注文・取引登録とは別の流れ） ----
+export async function createTastingAdminAction(f: FormData) {
+  await requireRole("admin");
+  const { readTastingForm, validateTastingInput } = await import("@/lib/tasting-form");
+  const input = readTastingForm(f);
+  const errs = validateTastingInput(input, false);
+  if (errs.length) return { error: errs.join(" ／ ") };
+  const { confirmBusiness: _b, confirmAdult: _a, ...rest } = input;
+  return run("/admin/tastings", () => tasting.createTasting(getStore(), rest, { lineUserId: null, source: "管理画面" }), `「${rest.shopName}」の試飲申込を登録しました`);
+}
+export async function approveTastingAction(f: FormData) {
+  await requireRole("admin");
+  return run("/admin/tastings", () => tasting.approveTasting(getStore(), str(f, "id")), "承認しました（発送準備）");
+}
+export async function declineTastingAction(f: FormData) {
+  await requireRole("admin");
+  return run("/admin/tastings", () => tasting.declineTasting(getStore(), str(f, "id"), str(f, "reason")), "見送りにしました");
+}
+export async function shipTastingAction(f: FormData) {
+  await requireRole("admin");
+  return run("/admin/tastings", () => tasting.shipTasting(getStore(), str(f, "id"), str(f, "shipDate"), str(f, "trackingNo"), str(f, "arrivalDate") || undefined), "発送済みにしてお客様へLINEでお知らせしました");
+}
+export async function setTastingArrivalAction(f: FormData) {
+  await requireRole("admin");
+  return run("/admin/tastings", () => tasting.setArrival(getStore(), str(f, "id"), str(f, "arrivalDate")), "到着日を変更しました");
+}
+export async function sendTastingFollowupAction(f: FormData) {
+  await requireRole("admin");
+  return run("/admin/tastings", () => tasting.sendFollowup(getStore(), str(f, "id")), "フォローのLINEを送りました");
+}
+export async function saveTastingNoteAction(f: FormData) {
+  await requireRole("admin");
+  return run("/admin/tastings", async () => {
+    const t = (await getStore().listTastings()).find((x) => x.id === str(f, "id"));
+    if (!t) throw new Error("試飲の申込が見つかりません");
+    await getStore().saveTasting({ ...t, adminNote: str(f, "adminNote"), updatedAt: new Date().toISOString() });
+  }, "メモを保存しました");
 }

@@ -230,3 +230,35 @@ export interface Batch {
 }
 /** 720ml換算（容量比） */
 export const EQ720: Record<ProductCode, number> = { "720": 1, "1800": 2.5 };
+
+/** 試飲の申込（注文・取引登録とは別の流れ） */
+export const TASTING_STATUSES = ["申込", "発送準備", "発送済", "連絡あり", "フォロー済", "見送り"] as const;
+export type TastingStatus = (typeof TASTING_STATUSES)[number];
+export interface Tasting {
+  id: string;
+  lineUserId: string | null;
+  /** 取引登録したら紐づく */
+  customerId: string | null;
+  shopName: string;
+  category: string;
+  contactName: string;
+  phone: string;
+  postalCode: string;
+  prefecture: string;
+  address: string; // 都道府県より後
+  note: string;
+  items: OrderItem[];
+  status: TastingStatus;
+  source: "LINE" | "管理画面";
+  shipDate: string | null;
+  trackingNo: string;
+  /** 到着日（発送登録時は予定日。管理画面で修正可） */
+  arrivalDate: string | null;
+  /** 到着日以降にお客様からLINEが来た日時 */
+  customerMessagedAt: string | null;
+  followupSentAt: string | null;
+  adminNote: string;
+  sample?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}

@@ -1,0 +1,122 @@
+import { ActionForm } from "../../action-form";
+import { getStore } from "@/lib/store";
+import { TASTING_STATUSES, PRODUCTS, SHOP_CATEGORIES, type Tasting, type TastingStatus } from "@/lib/types";
+import { PREFECTURES } from "@/lib/registration";
+import { formatJa, todayJST, addDays } from "@/lib/dates";
+import { followupDue, FOLLOWUP_DAYS, ARRIVAL_DAYS, FOLLOWUP_TEXT } from "@/lib/tastings";
+import { ErrorBox, Sample } from "../../ui";
+import {
+  approveTastingAction, createTastingAdminAction, declineTastingAction, saveTastingNoteAction, sendTastingFollowupAction,
+  setTastingArrivalAction, shipTastingAction,
+} from "../../actions";
+
+const LABEL: Record<TastingStatus, string> = {
+  申込: "申込（未対応）", 発送準備: "発送準備", 発送済: "発送済（フォロー待ち）", 連絡あり: "連絡あり（フォロー不要）", フォロー済: "フォロー済", 見送り: "見送り",
+};
+const badge = (s: TastingStatus) => ({ 申込: "b-要確認", 発送準備: "b-出荷待ち", 発送済: "b-入金待ち", 連絡あり: "b-入金確認済", フォロー済: "b-入金確認済", 見送り: "" })[s];
+
+export default async function Tastings({ searchParams }: { searchParams: Promise<{ error?: string; s?: string }> }) {
+  const { error, s: filter } = await searchParams;
+  const store = getStore();
+  const [list, customers, settings] = await Promise.all([store.listTastings(), store.listCustomers(), store.getSettings()]);
+  const today = todayJST();
+  const cname = new Map(customers.map((c) => [c.id, c]));
+  const count = (st: TastingStatus) => list.filter((t) => t.status === st).length;
+  const shown = list.filter((t) => !filter || t.status === filter);
+  return (
+    <>
+      <h1>試飲</h1>
+      <ErrorBox error={error} />
+      <p className="small muted">
+        試飲は注文・取引登録とは別の流れです。お客様がLINEで「試飲」と送ると申込フォームが届きます（1店舗1回）。承認 → 発送登録（TT在庫から出庫・お客様へLINE）→
+        到着日から{FOLLOWUP_DAYS}日たってもお客様からLINEがなければ、フォローのLINEを自動で送ります（毎朝9:00）。到着予定は発送日＋{ARRIVAL_DAYS}日で、実際の到着日に直せます。
+        {!settings.tastingEnabled && <b style={{ color: "var(--red)" }}> いまは設定で試飲の受付がオフです。</b>}
+      </p>
+      <div className="filters">
+        <a href="/admin/tastings" className={!filter ? "on" : ""}>すべて {list.length}</a>
+        {TASTING_STATUSES.map((st) => <a key={st} href={`/admin/tastings?s=${encodeURIComponent(st)}`} className={filter === st ? "on" : ""}>{LABEL[st]} {count(st)}</a>)}
+      </div>
+      {shown.map((t) => <TastingCard key={t.id} t={t} today={today} customer={t.customerId ? cname.get(t.customerId)?.storeName : undefined} />)}
+      {!shown.length && <p className="muted">該当する申込はありません。</p>}
+
+      <details className="card" style={{ marginTop: 16 }}>
+        <summary><b>電話などで受けた試飲を登録する</b></summary>
+        <ActionForm action={createTastingAdminAction} style={{ marginTop: 8 }}>
+          <div className="grid cols-4">
+            <label>店名<span style={{ color: "var(--red)" }}> *</span><input name="shopName" style={{ width: "100%" }} /></label>
+            <label>業態<span style={{ color: "var(--red)" }}> *</span><select name="category" defaultValue="" style={{ width: "100%" }}><option value="">選んでください</option>{SHOP_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></label>
+            <label>担当者<span style={{ color: "var(--red)" }}> *</span><input name="contactName" style={{ width: "100%" }} /></label>
+            <label>電話<span style={{ color: "var(--red)" }}> *</span><input name="phone" style={{ width: "100%" }} /></label>
+            <label>郵便番号<span style={{ color: "var(--red)" }}> *</span><input name="postalCode" placeholder="530-0001" style={{ width: "100%" }} /></label>
+            <label>都道府県<span style={{ color: "var(--red)" }}> *</span><select name="prefecture" defaultValue="" style={{ width: "100%" }}><option value="">選んでください</option>{PREFECTURES.map((p) => <option key={p}>{p}</option>)}</select></label>
+          </div>
+          <label style={{ display: "block", marginTop: 6 }}>住所（市区町村以降）<span style={{ color: "var(--red)" }}> *</span><input name="address" style={{ width: "100%" }} /></label>
+          <label style={{ display: "block", marginTop: 6 }}>メモ<input name="note" style={{ width: "100%" }} /></label>
+          <p className="small muted">LINEとつながっていないため、発送のお知らせとフォローのLINEは送られません（電話などで連絡してください）。</p>
+          <button>登録</button>
+        </ActionForm>
+      </details>
+      <details className="card"><summary className="small">フォローのLINEの文面</summary><p className="small" style={{ whiteSpace: "pre-wrap" }}>{FOLLOWUP_TEXT}</p></details>
+    </>
+  );
+}
+
+function TastingCard({ t, today, customer }: { t: Tasting; today: string; customer?: string }) {
+  const due = followupDue(t);
+  return (
+    <div className="card">
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <div>
+          <b style={{ fontSize: 16 }}>{t.shopName}</b> <span className="badge">{t.category}</span> <span className={`badge ${badge(t.status)}`}>{LABEL[t.status]}</span> <Sample on={t.sample} />{" "}
+          {t.lineUserId ? <span className="badge">LINE</span> : <span className="badge b-要確認">LINEなし（{t.source}）</span>}{" "}
+          {customer && <span className="badge b-入金確認済">取引登録済: {customer}</span>}
+          <div className="small muted">〒{t.postalCode} {t.prefecture}{t.address} ／ 担当 {t.contactName}（{t.phone}）</div>
+          <div className="small">送る本数: {t.items.map((i) => `${PRODUCTS[i.product]}×${i.quantity}`).join("、")}{t.note && ` ／ お客様のメモ: ${t.note}`}</div>
+          <div className="small" style={{ marginTop: 4 }}>
+            申込 {formatJa(t.createdAt.slice(0, 10))}
+            {t.shipDate && <> → 発送 {formatJa(t.shipDate)}{t.trackingNo && `（伝票 ${t.trackingNo}）`}</>}
+            {t.arrivalDate && <> → 到着 {formatJa(t.arrivalDate)}</>}
+            {t.status === "発送済" && due && <> → <b style={{ color: today >= due ? "var(--red)" : undefined }}>フォロー予定 {formatJa(due)}</b>（それまでにLINEがなければ自動送信{!t.lineUserId && "。ただしLINEなしのため送れません"}）</>}
+            {t.customerMessagedAt && <> → お客様からLINE {formatJa(t.customerMessagedAt.slice(0, 10))}（フォロー不要）</>}
+            {t.followupSentAt && <> → フォロー送信 {formatJa(t.followupSentAt.slice(0, 10))}</>}
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 6, alignItems: "flex-start", flexWrap: "wrap" }}>
+          {t.status === "申込" && <ActionForm action={approveTastingAction}><input type="hidden" name="id" value={t.id} /><button>承認（発送準備へ）</button></ActionForm>}
+          {t.status === "発送済" && t.lineUserId && (
+            <ActionForm action={sendTastingFollowupAction} confirm={`${t.shopName} 様にフォローのLINEを今すぐ送ります。よろしいですか？`}><input type="hidden" name="id" value={t.id} /><button className="secondary">フォローを今すぐ送る</button></ActionForm>
+          )}
+        </div>
+      </div>
+      {t.status === "発送準備" && (
+        <ActionForm action={shipTastingAction} className="inline" style={{ marginTop: 8 }} confirm={`${t.shopName} 様の試飲を発送済みにします。TT在庫から出庫し、お客様にLINEでお知らせします。よろしいですか？`}>
+          <input type="hidden" name="id" value={t.id} />
+          <label>発送日<input type="date" name="shipDate" defaultValue={today} max={today} required /></label>
+          <label>伝票番号（任意）<input name="trackingNo" /></label>
+          <label>到着予定（空欄なら発送日＋{ARRIVAL_DAYS}日）<input type="date" name="arrivalDate" min={today} /></label>
+          <button>発送済みにする</button>
+        </ActionForm>
+      )}
+      {t.status === "発送済" && (
+        <ActionForm action={setTastingArrivalAction} className="inline" style={{ marginTop: 8 }}>
+          <input type="hidden" name="id" value={t.id} />
+          <label>到着日を修正<input type="date" name="arrivalDate" defaultValue={t.arrivalDate ?? ""} min={t.shipDate ?? undefined} required /></label>
+          <button className="secondary">変更</button>
+          <span className="small muted">フォロー予定は到着日の{FOLLOWUP_DAYS}日後（{t.arrivalDate ? formatJa(addDays(t.arrivalDate, FOLLOWUP_DAYS)) : "—"}）</span>
+        </ActionForm>
+      )}
+      {["申込", "発送準備"].includes(t.status) && (
+        <ActionForm action={declineTastingAction} className="inline" style={{ marginTop: 8 }} confirm={`${t.shopName} 様の試飲を見送りにします。お客様へは自動でお知らせしません。よろしいですか？`}>
+          <input type="hidden" name="id" value={t.id} />
+          <input name="reason" placeholder="見送りの理由（社内メモ）" style={{ width: 240 }} />
+          <button className="secondary">見送りにする</button>
+        </ActionForm>
+      )}
+      <ActionForm action={saveTastingNoteAction} className="inline" style={{ marginTop: 8 }}>
+        <input type="hidden" name="id" value={t.id} />
+        <input name="adminNote" defaultValue={t.adminNote} placeholder="社内メモ（感想・次の連絡など）" style={{ width: 360 }} />
+        <button className="secondary">メモを保存</button>
+      </ActionForm>
+    </div>
+  );
+}

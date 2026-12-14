@@ -76,26 +76,13 @@ describe("店舗の選択", () => {
   });
 });
 
-describe("取引承認の特典", () => {
-  it("承認時に試飲用ボトル（0円・入金済・大阪はTT）を作成し、二重には作らない", async () => {
+describe("取引承認と公開店舗", () => {
+  it("取引承認すると承認済みになる（試飲は別の流れのため手配しない）", async () => {
     const store = new MemoryStore(seedData("2026-12-08"));
-    await approveCustomer(store, "c6");
-    const c = (await store.getCustomer("c6"))!;
-    expect(c.approved).toBe(true);
-    const t = (await store.getOrder(c.tastingOrderId!))!;
-    expect(t).toMatchObject({ kind: "試飲", total: 0, status: "入金確認済", route: "TT", stockReserved: true });
-    expect(t.items).toEqual([{ product: "720", quantity: 1 }]);
-    expect(t.paidAt).not.toBeNull();
     const n = (await store.listOrders()).length;
     await approveCustomer(store, "c6");
+    expect((await store.getCustomer("c6"))!.approved).toBe(true);
     expect((await store.listOrders()).length).toBe(n);
-  });
-  it("取引先ごとにオフにできる", async () => {
-    const store = new MemoryStore(seedData("2026-12-08"));
-    const c = (await store.getCustomer("c6"))!;
-    await store.saveCustomer({ ...c, tastingEnabled: false });
-    await approveCustomer(store, "c6");
-    expect((await store.getCustomer("c6"))!.tastingOrderId).toBeNull();
   });
   it("公開店舗APIは同意＋掲載中＋取引承認済みのみ、連絡先を含まない", () => {
     const mk = (approved: boolean, shops: Customer["shops"]) => ({ approved, shops } as Customer);

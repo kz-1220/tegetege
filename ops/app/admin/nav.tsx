@@ -7,6 +7,7 @@ const ITEMS: { href: string; label: string; match: (p: string) => boolean }[] = 
   { href: "/admin/schedule", label: "配送スケジュール", match: (p) => p.startsWith("/admin/schedule") },
   { href: "/admin/payments", label: "入金・消込", match: (p) => p.startsWith("/admin/payments") },
   { href: "/admin/customers", label: "取引先", match: (p) => p.startsWith("/admin/customers") },
+  { href: "/admin/tastings", label: "試飲", match: (p) => p.startsWith("/admin/tastings") },
   { href: "/admin/production", label: "仕込み計画", match: (p) => p.startsWith("/admin/production") },
   { href: "/admin/stock", label: "TT在庫", match: (p) => p.startsWith("/admin/stock") },
   { href: "/admin/summary", label: "月次集計・予測", match: (p) => p.startsWith("/admin/summary") },

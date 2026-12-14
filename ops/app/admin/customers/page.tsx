@@ -6,7 +6,7 @@ import { formatJa } from "@/lib/dates";
 import { Sample, ErrorBox, itemsText } from "../../ui";
 import { linkCode } from "@/lib/admin-ops";
 import { ShopRows } from "../shop-rows";
-import { approveCustomerAction, saveCustomerAction, toggleTastingAction, toggleListedAction } from "../../actions";
+import { approveCustomerAction, saveCustomerAction, toggleListedAction } from "../../actions";
 
 export default async function Customers({ searchParams }: { searchParams: Promise<{ error?: string; edit?: string; created?: string }> }) {
   const { error, edit, created } = await searchParams;
@@ -28,7 +28,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
       {created && (() => { const c = customers.find((x) => x.id === created); return c ? (
         <div className="notice">「{c.storeName}」を登録しました{c.approved ? "（取引承認済み）" : ""}。お客様にLINE公式アカウントを友だち追加してもらい、トークで <b>連携 {linkCode(c.id)}</b> と送ってもらうとLINEが紐づきます。</div>
       ) : null; })()}
-      {pending.length > 0 && <div className="notice">審査中の取引登録が {pending.length} 件あります。承認すると取引開始のLINEが届き、{s.tastingEnabled ? "試飲用ボトルが自動手配されます。" : "（試飲ボトル送付は設定でオフ）"}</div>}
+      {pending.length > 0 && <div className="notice">審査中の取引登録が {pending.length} 件あります。承認すると取引開始のLINEが届きます。</div>}
       {editing && (
         <ActionForm action={saveCustomerAction} className="card">
           <h2 style={{ marginTop: 0 }}>編集: {editing.storeName}</h2>
@@ -67,10 +67,6 @@ export default async function Customers({ searchParams }: { searchParams: Promis
               {!c.approved && c.isBusiness && c.isAdultConfirmed && (
                 <ActionForm action={approveCustomerAction}><input type="hidden" name="id" value={c.id} /><button>取引承認</button></ActionForm>
               )}
-              <ActionForm action={toggleTastingAction}><input type="hidden" name="id" value={c.id} />
-                <button className="secondary" disabled={!!c.tastingOrderId}>
-                  試飲ボトル: {c.tastingOrderId ? "送付済" : c.tastingEnabled ? "送る" : "送らない"}
-                </button></ActionForm>
               <a className="btn secondary" href={`/admin/customers?edit=${c.id}`}>編集</a>
               {c.approved && <a className="btn secondary" href={`/admin/orders/new?customer=${c.id}`}>注文を入力</a>}
             </div>

@@ -59,7 +59,7 @@ export function orderFlex(o: Order, c: Customer, s: Settings, adjusted = false):
   };
 }
 
-export function registrationLinkFlex(message: string, url: string): messagingApi.FlexMessage {
+export function registrationLinkFlex(message: string, url: string, tasting?: string | null): messagingApi.FlexMessage {
   return {
     type: "flex",
     altText: "お取引登録のお願い",
@@ -70,12 +70,12 @@ export function registrationLinkFlex(message: string, url: string): messagingApi
           { type: "text", text: "お取引登録", weight: "bold", size: "lg", color: INK },
           { type: "text", text: message, size: "sm", color: INK, wrap: true },
           { type: "text", text: "会社情報・店舗（複数可）・振込名義・請求書送付先メールをご入力ください。審査後にLINEでお知らせします。", size: "xs", color: MUTED, wrap: true, margin: "md" },
-          { type: "text", text: "お取引開始の特典として、試飲用の720mlボトルを1本、無料でお渡しします。※すでに試飲用ボトルをお渡しした方は対象外となります。", size: "xs", color: INK, wrap: true, margin: "md" },
         ],
       },
       footer: {
-        type: "box", layout: "vertical", contents: [
+        type: "box", layout: "vertical", spacing: "sm", contents: [
           { type: "button", style: "primary", color: INK, action: { type: "uri", label: "登録フォームを開く", uri: url } },
+          ...(tasting ? [{ type: "button" as const, style: "secondary" as const, action: { type: "uri" as const, label: "まずは試飲を申し込む", uri: tasting } }] : []),
         ],
       },
     },
@@ -99,6 +99,29 @@ export function shopSelectFlex(o: Order, c: Customer): messagingApi.FlexMessage 
           type: "button" as const, style: "secondary" as const,
           action: { type: "postback" as const, label: sh.name.slice(0, 20), data: `action=shop&order=${o.id}&shop=${sh.id}`, displayText: `${sh.name}へ` },
         })),
+      },
+    },
+  };
+}
+
+/** 試飲の申込フォームへのリンク */
+export function tastingLinkFlex(url: string): messagingApi.FlexMessage {
+  return {
+    type: "flex",
+    altText: "試飲のお申し込み",
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box", layout: "vertical", spacing: "sm", contents: [
+          { type: "text", text: "試飲のお申し込み", weight: "bold", size: "lg", color: INK },
+          { type: "text", text: "飲食店・酒販店などの事業者様に、試飲用のTEGETEGE（720ml）を無料でお送りします（1店舗1回まで）。下のボタンから店舗情報をご入力ください。", size: "sm", color: INK, wrap: true },
+          { type: "text", text: "内容を確認のうえ発送します。20歳未満の者の飲酒は法律で禁止されています。", size: "xs", color: MUTED, wrap: true, margin: "md" },
+        ],
+      },
+      footer: {
+        type: "box", layout: "vertical", contents: [
+          { type: "button", style: "primary", color: INK, action: { type: "uri", label: "試飲を申し込む", uri: url } },
+        ],
       },
     },
   };

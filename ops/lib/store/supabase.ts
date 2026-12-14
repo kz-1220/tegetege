@@ -1,7 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
-  BankTransaction, Batch, Customer, Shop, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt,
-} from "../types";
+  BankTransaction, Batch, Customer, Shop, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting } from "../types";
 import { DEFAULT_SETTINGS } from "../settings";
 import type { Store } from "./types";
 
@@ -184,6 +183,22 @@ export class SupabaseStore implements Store {
       id: b.id, batch_no: b.batchNo, planned_date: b.plannedDate, expected_completion: b.expectedCompletion, bottles: b.bottles,
       status: b.status, completed_on: b.completedOn, take_back_deadline: b.takeBackDeadline, remaining: b.remaining,
       order_issued_at: b.orderIssuedAt, kura_accepted_at: b.kuraAcceptedAt, note: b.note,
+    }));
+  }
+  async listTastings() {
+    return (check(await this.db.from("tastings").select("*").order("created_at", { ascending: false })) as Row[]).map((r): Tasting => ({
+      id: r.id, lineUserId: r.line_user_id, customerId: r.customer_id, shopName: r.shop_name, category: r.category ?? "", contactName: r.contact_name ?? "",
+      phone: r.phone ?? "", postalCode: r.postal_code ?? "", prefecture: r.prefecture ?? "", address: r.address ?? "", note: r.note ?? "",
+      items: r.items ?? [], status: r.status, source: r.source, shipDate: r.ship_date, trackingNo: r.tracking_no ?? "", arrivalDate: r.arrival_date,
+      customerMessagedAt: r.customer_messaged_at, followupSentAt: r.followup_sent_at, adminNote: r.admin_note ?? "", createdAt: r.created_at, updatedAt: r.updated_at,
+    }));
+  }
+  async saveTasting(t: Tasting) {
+    check(await this.db.from("tastings").upsert({
+      id: t.id, line_user_id: t.lineUserId, customer_id: t.customerId, shop_name: t.shopName, category: t.category, contact_name: t.contactName,
+      phone: t.phone, postal_code: t.postalCode, prefecture: t.prefecture, address: t.address, note: t.note, items: t.items, status: t.status,
+      source: t.source, ship_date: t.shipDate, tracking_no: t.trackingNo, arrival_date: t.arrivalDate, customer_messaged_at: t.customerMessagedAt,
+      followup_sent_at: t.followupSentAt, admin_note: t.adminNote, created_at: t.createdAt, updated_at: t.updatedAt,
     }));
   }
   async addOutbox(m: OutboxMessage) {

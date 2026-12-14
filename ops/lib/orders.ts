@@ -8,11 +8,12 @@ import { computePricing, yen } from "./pricing";
 import { assertTransition } from "./status";
 import { formatJa, todayJST } from "./dates";
 import { parseOrder } from "./parser";
-import { orderFlex, registrationLinkFlex, shopSelectFlex } from "./flex";
+import { orderFlex, registrationLinkFlex, shopSelectFlex, tastingLinkFlex } from "./flex";
 import { deliveryShops, findShopInText, fullAddress, shipToLabel, shipToShop } from "./shops";
 import { sendMail } from "./mail";
 import { invoiceEmail } from "./invoice-mail";
-import { registerUrl } from "./regtoken";
+import { registerUrl, tastingUrl } from "./regtoken";
+import { recordCustomerMessage } from "./tastings";
 import { push, reply, type LineMessage } from "./line";
 import { AGE_NOTICE } from "./settings";
 import { providerOf } from "./payments/provider";
@@ -120,6 +121,15 @@ export async function handleText(store: Store, lineUserId: string, body: string,
   const customer = await store.getCustomerByLine(lineUserId);
   const trimmed = body.trim();
 
+  // 試飲フォローの「連絡あり」判定。失敗しても注文の受付は止めない
+  try { await recordCustomerMessage(store, lineUserId); } catch (e) { console.error("tasting record failed", e); }
+  // 試飲の申込（取引登録・注文とは別の流れ。LINEのメニュー「試飲を申し込む」から）
+  if (/試飲/.test(trimmed) && !/^\d/.test(trimmed)) {
+    if (!s.tastingEnabled) return reply(store, lineUserId, replyToken, [text("ただいま試飲のお申し込みは受け付けておりません。再開の際はこちらでお知らせします。")]);
+    const mine = (await store.listTastings()).find((t) => t.lineUserId === lineUserId && t.status !== "見送り");
+    if (mine) return reply(store, lineUserId, replyToken, [text(`試飲はお申し込み済みです（${mine.shopName} 様・状況: ${mine.status === "申込" || mine.status === "発送準備" ? "発送の準備中" : "発送済み"}）。ご不明な点はこちらにお送りください。`)]);
+    return reply(store, lineUserId, replyToken, [tastingLinkFlex(tastingUrl(lineUserId))]);
+  }
   const code = parseLinkMessage(trimmed);
   if (code && !customer) {
     const linked = await linkLineUser(store, lineUserId, code);
@@ -131,7 +141,7 @@ export async function handleText(store: Store, lineUserId: string, body: string,
     return reply(store, lineUserId, replyToken, [text("連携コードが見つかりませんでした。コードをご確認のうえ「連携 ABC123」の形でもう一度お送りください。")]);
   }
   if (!customer || !customer.isBusiness || !customer.isAdultConfirmed)
-    return reply(store, lineUserId, replyToken, [registrationLinkFlex(REGISTRATION_PROMPT, registerUrl(lineUserId))]);
+    return reply(store, lineUserId, replyToken, [registrationLinkFlex(REGISTRATION_PROMPT, registerUrl(lineUserId), s.tastingEnabled ? tastingUrl(lineUserId) : null)]);
   if (!customer.approved)
     return reply(store, lineUserId, replyToken, [text("お取引登録の確認中です。承認が完了しましたらこちらでお知らせします。")]);
   if (!s.salesEnabled && !opt.bypassSalesGate) return reply(store, lineUserId, replyToken, [text(LICENSE_MESSAGE)]);
@@ -377,23 +387,15 @@ export async function kuraMarkShipped(store: Store, instructionId: string, shipD
   if (o && o.status !== "発送済み") await markShipped(store, o.id, shipDate, trackingNo);
 }
 
-/** 取引承認: ウェルカムメッセージ＋試飲用ボトル（初回無料）を自動手配 */
+/** 取引承認: ウェルカムメッセージ（試飲は取引登録とは別の流れ。lib/tastings.ts） */
 export async function approveCustomer(store: Store, id: string) {
   const c = await store.getCustomer(id);
   if (!c) throw new Error("取引先が見つかりません");
   if (!c.isBusiness || !c.isAdultConfirmed) throw new Error("事業者・20歳以上の確認が済んでいません");
   const s = await store.getSettings();
-  let approved: Customer = { ...c, approved: true };
-  await store.saveCustomer(approved);
-  let tastingNote = "";
-  if (s.tastingEnabled && approved.tastingEnabled && !approved.tastingOrderId && s.tastingItems.some((i) => i.quantity > 0)) {
-    const t = await createTastingOrder(store, approved, s);
-    approved = { ...approved, tastingOrderId: t.id };
-    await store.saveCustomer(approved);
-    tastingNote = `\nお取引開始の特典として、試飲用の720mlボトルを1本、無料でお送りします（お届け予定 ${formatJa(t.estimatedDate)}）。※すでに試飲用ボトルをお渡しした方は対象外です。`;
-  }
+  await store.saveCustomer({ ...c, approved: true });
   await push(store, c.lineUserId, [text(
-    `${c.storeName} 様、お取引登録を承認しました。TEGETEGEをよろしくお願いいたします。` + tastingNote + "\n" +
+    `${c.storeName} 様、お取引登録を承認しました。TEGETEGEをよろしくお願いいたします。\n` +
     (s.salesEnabled
       ? "ご注文はこちらのLINEに「720を6本、来週金曜までに」のようにお送りください。"
       : "ご注文の受付は2027年4月開始予定です。開始時にお知らせします。") + "\n" + AGE_NOTICE)]);

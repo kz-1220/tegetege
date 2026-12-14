@@ -109,6 +109,16 @@ export function seedData(today = todayJST()): MemoryData {
     ],
     forecast,
     outbox: [],
+    tastings: [
+      { id: "t1", lineUserId: "U-sample-t1", customerId: null, shopName: "立ち飲み つくし（サンプル）", category: "居酒屋", contactName: "木村 陽子", phone: "06-6000-1001",
+        postalCode: "530-0027", prefecture: "大阪府", address: "大阪市北区堂山町1-1", note: "", items: [{ product: "720", quantity: 1 }], status: "申込", source: "LINE",
+        shipDate: null, trackingNo: "", arrivalDate: null, customerMessagedAt: null, followupSentAt: null, adminNote: "", sample: true,
+        createdAt: addDays(today, -1) + "T10:00:00+09:00", updatedAt: addDays(today, -1) + "T10:00:00+09:00" },
+      { id: "t2", lineUserId: "U-sample-t2", customerId: null, shopName: "バル ソル（サンプル）", category: "バル", contactName: "森 健太", phone: "06-6000-1002",
+        postalCode: "550-0015", prefecture: "大阪府", address: "大阪市西区南堀江2-2", note: "", items: [{ product: "720", quantity: 1 }], status: "発送済", source: "LINE",
+        shipDate: addDays(today, -10), trackingNo: "1234-5678-0001", arrivalDate: addDays(today, -8), customerMessagedAt: null, followupSentAt: null, adminNote: "", sample: true,
+        createdAt: addDays(today, -14) + "T10:00:00+09:00", updatedAt: addDays(today, -10) + "T10:00:00+09:00" },
+    ],
     transactions: [],
     batches: [
       { id: "b1", batchNo: "B-2026-01", plannedDate: addDays(today, -400), expectedCompletion: addDays(today, -310), bottles: 1200, status: "完成・保管中",

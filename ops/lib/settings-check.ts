@@ -32,7 +32,8 @@ export function settingsErrors(s: Settings): string[] {
   int(s.minBatchBottles, 0, 1_000_000, "最小ロット");
   int(s.takeBackMonths, 1, 60, "引取期限");
   int(s.takeBackWarnDays, 0, 365, "引取期限の警告");
-  s.tastingItems.forEach((t) => int(t.quantity, 0, 24, `試飲ボトル（${t.product}ml）の本数`));
+  s.tastingItems.forEach((t) => int(t.quantity, 0, 24, `試飲の本数（${t.product}ml）`));
+  if (s.tastingEnabled && !s.tastingItems.some((t) => t.quantity > 0)) e.push("試飲を受け付ける場合は、試飲の本数を1本以上にしてください");
   if (!s.issuerName.trim()) e.push("発行事業者名（請求書）を入力してください");
   if (!s.bankAccountText.trim()) e.push("振込先を入力してください");
   const reg = s.invoiceRegNo.normalize("NFKC").replace(/[\s\-]/g, "");
