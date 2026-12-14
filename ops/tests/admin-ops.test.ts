@@ -75,3 +75,12 @@ describe("管理画面からの注文入力", () => {
     await expect(createOrderByAdmin(on, { ...p, mode: "ask" })).rejects.toThrow("LINE未連携");
   });
 });
+
+describe("店舗の都道府県", () => {
+  it("住所の先頭の都道府県を都道府県欄に補完し、住所からは除く", () => {
+    const r = validateAdminCustomer({ ...input, shops: [row({ prefecture: "", address: "兵庫県神戸市中央区1-1" })] });
+    expect(r.ok && r.customer.shops[0]).toMatchObject({ prefecture: "兵庫県", address: "神戸市中央区1-1" });
+    const e = validateAdminCustomer({ ...input, shops: [row({ prefecture: "", address: "神戸市中央区1-1" })] });
+    expect(!e.ok && e.errors.join()).toContain("都道府県を選択");
+  });
+});

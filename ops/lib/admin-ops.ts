@@ -19,13 +19,21 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const blankShop = (s: ShopRow) => !s.id && ![s.name, s.postalCode, s.address, s.phone].some((v) => v.trim());
 
 /** 店舗行の検証（管理画面用。郵便番号・電話は入力があれば形式を確認） */
+/** 住所の先頭に都道府県があれば分ける（都道府県欄が空なら補完、同じなら住所から除く） */
+export function splitPrefecture(s: ShopRow): ShopRow {
+  const addr = s.address.trim();
+  const pref = PREFECTURES.find((p) => addr.startsWith(p));
+  if (!pref || (s.prefecture && s.prefecture !== pref)) return s;
+  return { ...s, prefecture: pref, address: addr.slice(pref.length).trim() };
+}
+
 export function validateShopRows(rows: ShopRow[]): { shops: ShopRow[]; errors: string[] } {
   const e: string[] = [];
-  const shops = rows.filter((s) => !blankShop(s) && !s.remove);
+  const shops = rows.filter((s) => !blankShop(s) && !s.remove).map(splitPrefecture);
   shops.forEach((s, n) => {
     const l = `店舗${n + 1}`;
     if (!s.name.trim()) e.push(`${l}: 店舗名を入力してください`);
-    if (!PREFECTURES.includes(s.prefecture)) e.push(`${l}: 都道府県を選択してください`);
+    if (!PREFECTURES.includes(s.prefecture)) e.push(`${l}（${s.name.trim() || "店舗名なし"}）: 都道府県を選択してください（住所を「大阪府〜」から書けば自動で入ります）`);
     if (!s.address.trim()) e.push(`${l}: 住所を入力してください`);
     if (s.postalCode.trim() && !/^\d{3}-?\d{4}$/.test(s.postalCode.normalize("NFKC").trim())) e.push(`${l}: 郵便番号は7桁で入力してください`);
     if (s.phone.trim() && !phoneOk(s.phone)) e.push(`${l}: 電話番号の形式が正しくありません`);

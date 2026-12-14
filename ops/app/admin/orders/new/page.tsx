@@ -1,3 +1,4 @@
+import { ActionForm } from "../../../action-form";
 import { getStore } from "@/lib/store";
 import { deliveryShops, fullAddress } from "@/lib/shops";
 import { ErrorBox } from "../../../ui";
@@ -26,7 +27,7 @@ export default async function NewOrder({ searchParams }: { searchParams: Promise
         {approved.length === 0 && <span className="small muted">取引承認済みの取引先がありません。<a href="/admin/customers/new">取引先を登録</a></span>}
       </form>
       {c && (
-        <form action={createAdminOrderAction} className="card">
+        <ActionForm action={createAdminOrderAction} className="card">
           <input type="hidden" name="customerId" value={c.id} />
           <h2 style={{ marginTop: 0 }}>{c.storeName}</h2>
           <div className="grid cols-2">
@@ -45,7 +46,7 @@ export default async function NewOrder({ searchParams }: { searchParams: Promise
             <label className="check"><input type="radio" name="mode" value="ask" disabled={!c.lineUserId} /> LINEで注文書を送り、お客様に承認してもらう{!c.lineUserId && "（LINE未連携のため選べません）"}</label>
           </div>
           <button disabled={!s.salesEnabled}>注文を作成</button>
-        </form>
+        </ActionForm>
       )}
     </>
   );

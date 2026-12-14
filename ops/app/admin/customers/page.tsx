@@ -1,3 +1,4 @@
+import { ActionForm } from "../../action-form";
 import { getStore } from "@/lib/store";
 import { fullAddress } from "@/lib/shops";
 import { formatJa } from "@/lib/dates";
@@ -28,7 +29,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
       ) : null; })()}
       {pending.length > 0 && <div className="notice">審査中の取引登録が {pending.length} 件あります。承認すると取引開始のLINEが届き、{s.tastingEnabled ? "試飲用ボトルが自動手配されます。" : "（試飲ボトル送付は設定でオフ）"}</div>}
       {editing && (
-        <form action={saveCustomerAction} className="card">
+        <ActionForm action={saveCustomerAction} className="card">
           <h2 style={{ marginTop: 0 }}>編集: {editing.storeName}</h2>
           <input type="hidden" name="id" value={editing.id} />
           <div className="grid cols-4">
@@ -47,7 +48,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
           <h3>店舗</h3>
           <ShopRows shops={editing.shops} />
           <button>保存</button> <a className="btn secondary" href="/admin/customers">閉じる</a>
-        </form>
+        </ActionForm>
       )}
       {customers.sort((a, b) => Number(a.approved) - Number(b.approved)).map((c) => (
         <div className="card" key={c.id}>
@@ -63,12 +64,12 @@ export default async function Customers({ searchParams }: { searchParams: Promis
             </div>
             <div style={{ display: "flex", gap: 6, alignItems: "flex-start", flexWrap: "wrap" }}>
               {!c.approved && c.isBusiness && c.isAdultConfirmed && (
-                <form action={approveCustomerAction}><input type="hidden" name="id" value={c.id} /><button>取引承認</button></form>
+                <ActionForm action={approveCustomerAction}><input type="hidden" name="id" value={c.id} /><button>取引承認</button></ActionForm>
               )}
-              <form action={toggleTastingAction}><input type="hidden" name="id" value={c.id} />
+              <ActionForm action={toggleTastingAction}><input type="hidden" name="id" value={c.id} />
                 <button className="secondary" disabled={!!c.tastingOrderId}>
                   試飲ボトル: {c.tastingOrderId ? "送付済" : c.tastingEnabled ? "送る" : "送らない"}
-                </button></form>
+                </button></ActionForm>
               <a className="btn secondary" href={`/admin/customers?edit=${c.id}`}>編集</a>
               {c.approved && <a className="btn secondary" href={`/admin/orders/new?customer=${c.id}`}>注文を入力</a>}
             </div>
@@ -81,8 +82,8 @@ export default async function Customers({ searchParams }: { searchParams: Promis
                   <td>{sh.name}</td><td>〒{sh.postalCode} {fullAddress(sh)}</td><td>{sh.phone}</td><td>{sh.isDelivery ? "✓" : "—"}</td>
                   <td>
                     {sh.listingConsent ? (
-                      <form action={toggleListedAction} className="inline"><input type="hidden" name="id" value={c.id} /><input type="hidden" name="shopId" value={sh.id} />
-                        <button className={sh.listed ? "" : "secondary"} disabled={!c.approved}>{sh.listed ? "掲載中" : "未掲載"}</button></form>
+                      <ActionForm action={toggleListedAction} className="inline"><input type="hidden" name="id" value={c.id} /><input type="hidden" name="shopId" value={sh.id} />
+                        <button className={sh.listed ? "" : "secondary"} disabled={!c.approved}>{sh.listed ? "掲載中" : "未掲載"}</button></ActionForm>
                     ) : <span className="small muted">同意なし</span>}
                   </td>
                 </tr>

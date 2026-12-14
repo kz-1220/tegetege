@@ -1,3 +1,4 @@
+import { ActionForm } from "../../action-form";
 import { getStore } from "@/lib/store";
 import { PRODUCTS, type ProductCode } from "@/lib/types";
 import { addMonths, todayJST } from "@/lib/dates";
@@ -33,7 +34,7 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
 
       <h2>6か月予測（酒造へ毎月末送付）</h2>
       {saved && <div className="notice">保存しました。酒造ポータルに反映されています。</div>}
-      <form action={saveForecastAction}>
+      <ActionForm action={saveForecastAction}>
         <div className="table-wrap"><table>
           <thead><tr><th>商品</th>{next6.map((m) => <th key={m} className="num">{m}</th>)}</tr></thead>
           <tbody>{P.map((p) => (
@@ -43,7 +44,7 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
           ))}</tbody>
         </table></div>
         <p><button>予測を保存</button> <span className="small muted">過去6か月の実績を参考に入力してください。酒造ポータルでは数量のみ表示されます。</span></p>
-      </form>
+      </ActionForm>
     </>
   );
 }

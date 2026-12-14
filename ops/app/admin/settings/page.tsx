@@ -1,3 +1,4 @@
+import { ActionForm } from "../../action-form";
 import { getStore } from "@/lib/store";
 import { saveSettingsAction } from "../../actions";
 import { ErrorBox } from "../../ui";
@@ -14,7 +15,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <h1>設定</h1>
       <ErrorBox error={error} />
       {saved && <div className="notice">保存しました。</div>}
-      <form action={saveSettingsAction}>
+      <ActionForm action={saveSettingsAction}>
         <div className="card" style={{ borderColor: s.salesEnabled ? "var(--green)" : "var(--red)" }}>
           <h2 style={{ marginTop: 0 }}>販売受付（sales_enabled）</h2>
           <label style={{ display: "flex", gap: 8, alignItems: "center", color: "var(--ink)", fontSize: 14 }}>
@@ -94,7 +95,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </div>
         </div>
         <button>設定を保存</button>
-      </form>
+      </ActionForm>
     </>
   );
 }

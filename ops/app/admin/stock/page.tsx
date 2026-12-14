@@ -1,3 +1,4 @@
+import { ActionForm } from "../../action-form";
 import { getStore } from "@/lib/store";
 import { PRODUCTS, type ProductCode } from "@/lib/types";
 import { stockLevels } from "@/lib/stock";
@@ -29,7 +30,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
           </div>
         ))}
       </div>
-      <form action={addReceiptAction} className="card">
+      <ActionForm action={addReceiptAction} className="card">
         <h2 style={{ marginTop: 0 }}>入荷を記録</h2>
         <div className="inline">
           <select name="product"><option value="720">720ml</option><option value="1800">1,800ml</option></select>
@@ -38,7 +39,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
           <input name="note" placeholder="メモ（ロット等）" />
           <button>記録</button>
         </div>
-      </form>
+      </ActionForm>
       <div className="grid cols-2">
         <div>
           <h2>入荷履歴</h2>

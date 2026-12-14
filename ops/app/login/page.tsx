@@ -1,3 +1,4 @@
+import { ActionForm } from "../action-form";
 import { loginAction } from "../actions";
 import { ErrorBox } from "../ui";
 import { currentRoles } from "@/lib/auth";
@@ -14,11 +15,11 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <div className="notice">ログイン中: {roles.includes("admin") && <a href="/admin">管理者</a>}{roles.length > 1 && " ／ "}{roles.includes("kura") && <a href="/kura">酒造</a>}
           <div className="small">別のアカウントでログインしても、ログイン中のアカウントはそのまま残ります（管理者と酒造は同時にログインできます）。</div></div>
       )}
-      <form action={loginAction} className="card">
+      <ActionForm action={loginAction} className="card">
         <div className="field"><label>メールアドレス</label><input name="email" type="email" required style={{ width: "100%" }} /></div>
         <div className="field"><label>パスワード</label><input name="password" type="password" required style={{ width: "100%" }} /></div>
         <button type="submit">ログイン</button>
-      </form>
+      </ActionForm>
     </div>
   );
 }

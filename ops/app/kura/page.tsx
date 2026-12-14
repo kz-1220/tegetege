@@ -1,3 +1,4 @@
+import { ActionForm } from "../action-form";
 import { requireRole } from "@/lib/auth";
 import { isDemoMode } from "@/lib/store";
 import { getStore } from "@/lib/store";
@@ -26,7 +27,7 @@ export default async function Kura({ searchParams }: { searchParams: Promise<{ e
     <div className="kura">
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <span><b>TEGETEGE</b> 出荷指示（酒造様用）{as === "admin" && <span className="small">　※管理者として表示中</span>}</span>
-        {!isDemoMode() && as === "kura" && <form action={logoutAction}><input type="hidden" name="role" value="kura" /><button className="secondary" style={{ padding: "4px 10px" }}>ログアウト</button></form>}
+        {!isDemoMode() && as === "kura" && <ActionForm action={logoutAction}><input type="hidden" name="role" value="kura" /><button className="secondary" style={{ padding: "4px 10px" }}>ログアウト</button></ActionForm>}
       </header>
       <section>
         <ErrorBox error={error} />
@@ -46,12 +47,12 @@ export default async function Kura({ searchParams }: { searchParams: Promise<{ e
               <dt>住所</dt><dd>{i.shipToAddress}</dd>
               <dt>電話</dt><dd><a href={`tel:${i.shipToPhone}`}>{i.shipToPhone}</a></dd>
             </dl>
-            <form action={kuraShipAction}>
+            <ActionForm action={kuraShipAction}>
               <input type="hidden" name="id" value={i.id} />
               <label>発送日<input type="date" name="shipDate" defaultValue={todayJST()} required /></label>
               <label>伝票番号<input name="trackingNo" inputMode="numeric" required /></label>
               <button>発送済みにする（お客様へLINE通知）</button>
-            </form>
+            </ActionForm>
           </div>
         )) : <p className="muted">未発送の出荷指示はありません。</p>)}
         {t === "done" && done.map((i) => (
@@ -75,7 +76,7 @@ export default async function Kura({ searchParams }: { searchParams: Promise<{ e
             <div style={{ display: "flex", gap: 8 }}>
               <a className="btn secondary" href={`/print/production/${b.id}`} target="_blank">発注書（書面）</a>
               {b.kuraAcceptedAt ? <span className="badge b-入金確認済" style={{ alignSelf: "center" }}>受諾済 {formatJa(b.kuraAcceptedAt.slice(0, 10))}</span> : (
-                <form action={kuraAcceptAction} style={{ flex: 1 }}><input type="hidden" name="id" value={b.id} /><button style={{ width: "100%" }}>受諾する</button></form>
+                <ActionForm action={kuraAcceptAction} style={{ flex: 1 }}><input type="hidden" name="id" value={b.id} /><button style={{ width: "100%" }}>受諾する</button></ActionForm>
               )}
             </div>
           </div>

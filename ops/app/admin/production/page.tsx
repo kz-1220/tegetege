@@ -1,3 +1,4 @@
+import { ActionForm } from "../../action-form";
 import { getStore } from "@/lib/store";
 import { BATCH_STATUSES } from "@/lib/types";
 import { formatJa, todayJST } from "@/lib/dates";
@@ -45,13 +46,13 @@ export default async function Production({ searchParams }: { searchParams: Promi
             <td className="num" style={{ color: r.closing < r.safety ? "var(--red)" : undefined }}>{n(r.closing)}</td>
             <td className="num" style={{ color: r.shortfall ? "var(--red)" : undefined }}>{r.shortfall ? n(r.shortfall) : "—"}</td>
             <td>{r.recommendation ? (
-              <form action={createBatchAction} className="inline">
+              <ActionForm action={createBatchAction} className="inline">
                 <input type="hidden" name="completionDate" value={`${r.month}-01`} />
                 <input type="hidden" name="note" value={`${r.month}の不足に対する推奨`} />
                 <input type="number" name="bottles" defaultValue={r.recommendation.bottles} min={s.minBatchBottles} style={{ width: 90 }} />
                 <span className="small">{r.month}初めに完成 {r.recommendation.urgent ? <b style={{ color: "var(--red)" }}>（仕込み開始が間に合わない）</b> : `（${formatJa(r.recommendation.startBy)}までに仕込み開始）`}</span>
                 <button className="secondary">計画に追加</button>
-              </form>
+              </ActionForm>
             ) : "—"}</td>
           </tr>
         ))}</tbody>
@@ -69,31 +70,31 @@ export default async function Production({ searchParams }: { searchParams: Promi
             <td className="small">{b.orderIssuedAt ? (b.kuraAcceptedAt ? `受諾 ${formatJa(b.kuraAcceptedAt.slice(0, 10))}` : "受諾待ち") : "—"}</td>
             <td>
               {b.status === "計画中" ? (
-                <form action={issueProductionOrderAction} style={{ display: "inline" }}><input type="hidden" name="id" value={b.id} /><button>仕込み発注</button></form>
+                <ActionForm action={issueProductionOrderAction} style={{ display: "inline" }}><input type="hidden" name="id" value={b.id} /><button>仕込み発注</button></ActionForm>
               ) : (
-                <form action={setBatchStatusAction} className="inline">
+                <ActionForm action={setBatchStatusAction} className="inline">
                   <input type="hidden" name="id" value={b.id} />
                   <select name="status" defaultValue={b.status}>{BATCH_STATUSES.filter((x) => x !== "計画中").map((x) => <option key={x}>{x}</option>)}</select>
                   <input type="date" name="date" defaultValue={today} title="完成日（完成・保管中にする場合）" style={{ width: 140 }} />
                   <button className="secondary">更新</button>
-                </form>
+                </ActionForm>
               )}
               {b.orderIssuedAt && <> <a className="small" href={`/print/production/${b.id}`} target="_blank">書面</a></>}
             </td>
           </tr>
         ))}</tbody>
       </table></div>
-      <form action={createBatchAction} className="inline card" style={{ marginTop: 12 }}>
+      <ActionForm action={createBatchAction} className="inline card" style={{ marginTop: 12 }}>
         <b>仕込みを手動で追加</b>
         <label>完成予定日<input type="date" name="completionDate" defaultValue={addMonthsDate(today, s.productionLeadMonths)} required /></label>
         <span className="small muted">仕込み予定日は完成予定日の{s.productionLeadMonths}か月前で自動計算</span>
         <label>数量（720ml換算）<input type="number" name="bottles" defaultValue={s.minBatchBottles || ""} min={Math.max(1, s.minBatchBottles)} required style={{ width: 100 }} /></label>
         <input name="note" placeholder="メモ" /><button className="secondary">追加</button>
-      </form>
+      </ActionForm>
 
       <h2>6か月予測（酒造へ毎月末送付）</h2>
       <p className="small muted">計算結果を初期値にしています。修正して確定すると酒造ポータルに表示されます。{s.forecastPublishedAt && `前回確定: ${formatJa(s.forecastPublishedAt.slice(0, 10))}`} <a href="/print/forecast" target="_blank">印刷・PDF</a></p>
-      <form action={publishForecastAction}>
+      <ActionForm action={publishForecastAction}>
         <div className="table-wrap"><table>
           <thead><tr><th>商品</th>{rows.map((r) => <th key={r.month} className="num">{r.month}</th>)}</tr></thead>
           <tbody>{(["720", "1800"] as const).map((p) => (
@@ -103,7 +104,7 @@ export default async function Production({ searchParams }: { searchParams: Promi
           ))}</tbody>
         </table></div>
         <p><button>予測を確定して酒造へ送付</button></p>
-      </form>
+      </ActionForm>
     </>
   );
 }

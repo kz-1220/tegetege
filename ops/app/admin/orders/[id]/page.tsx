@@ -1,3 +1,4 @@
+import { ActionForm } from "../../../action-form";
 import { notFound } from "next/navigation";
 import { getStore } from "@/lib/store";
 import { PRODUCTS, ROUTE_LABEL } from "@/lib/types";
@@ -39,8 +40,8 @@ export default async function OrderDetail({ params, searchParams }: {
           TT在庫が不足しています（720ml 利用可能 {levels["720"].available}本 / 1,800ml {levels["1800"].available}本）。
           酒造直送への切替、または在庫分と残りの分割で対応してください。
           <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <form action={overrideRouteAction}><input type="hidden" name="id" value={o.id} /><input type="hidden" name="route" value="KURA" /><button>酒造直送に切替</button></form>
-            <form action={splitOrderAction}><input type="hidden" name="id" value={o.id} /><button className="secondary">在庫分をTT・残りを酒造で分割</button></form>
+            <ActionForm action={overrideRouteAction}><input type="hidden" name="id" value={o.id} /><input type="hidden" name="route" value="KURA" /><button>酒造直送に切替</button></ActionForm>
+            <ActionForm action={splitOrderAction}><input type="hidden" name="id" value={o.id} /><button className="secondary">在庫分をTT・残りを酒造で分割</button></ActionForm>
           </div>
         </div>
       )}
@@ -76,15 +77,15 @@ export default async function OrderDetail({ params, searchParams }: {
           <p style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
             <a className="btn secondary" href={`/invoice/${o.id}`} target="_blank">請求書（適格請求書）</a>
             {!o.paidAt && ["入金待ち", "期限切れ", "要確認"].includes(o.status) && (
-              <form action={markPaidAction}><input type="hidden" name="id" value={o.id} /><button className="secondary">手動で入金確認</button></form>
+              <ActionForm action={markPaidAction}><input type="hidden" name="id" value={o.id} /><button className="secondary">手動で入金確認</button></ActionForm>
             )}
           </p>
           {!o.paidAt && ["入金待ち", "期限切れ"].includes(o.status) && (
-            <form action={extendDeadlineAction} className="inline">
+            <ActionForm action={extendDeadlineAction} className="inline">
               <input type="hidden" name="id" value={o.id} />
               <input type="date" name="deadline" required defaultValue={o.paymentDeadline ?? ""} />
               <button className="secondary">振込期限を延長</button>
-            </form>
+            </ActionForm>
           )}
           {o.route === "KURA" && !o.paidAt && <p className="small muted">入金確認までは酒造ポータルに出荷指示は表示されません。</p>}
         </div>
@@ -101,34 +102,34 @@ export default async function OrderDetail({ params, searchParams }: {
         <div className="grid cols-2">
           <div className="card">
             <h2 style={{ marginTop: 0 }}>ステータス・ルート</h2>
-            <form action={changeStatusAction} className="inline field">
+            <ActionForm action={changeStatusAction} className="inline field">
               <input type="hidden" name="id" value={o.id} />
               <select name="to">{TRANSITIONS[o.status].filter((t) => t !== "発送済み" && t !== "入金確認済").map((t) => <option key={t}>{t}</option>)}</select>
               <button>ステータス変更</button>
-            </form>
-            <form action={overrideRouteAction} className="inline field">
+            </ActionForm>
+            <ActionForm action={overrideRouteAction} className="inline field">
               <input type="hidden" name="id" value={o.id} />
               <select name="route" defaultValue={o.route === "TT" ? "KURA" : "TT"}>
                 <option value="TT">TT直送</option><option value="KURA">酒造直送</option>
               </select>
               <button className="secondary">ルートを手動変更</button>
-            </form>
+            </ActionForm>
             {o.route === "TT" && ["入金確認済", "出荷待ち"].includes(o.status) && (
               <>
                 <h2>発送登録（TT直送）</h2>
-                <form action={markShippedAction} className="inline">
+                <ActionForm action={markShippedAction} className="inline">
                   <input type="hidden" name="id" value={o.id} />
                   <input type="date" name="shipDate" defaultValue={todayJST()} />
                   <input name="trackingNo" placeholder="伝票番号" required />
                   <button>発送済みにしてLINE通知</button>
-                </form>
+                </ActionForm>
               </>
             )}
             {o.route === "KURA" && <p className="small muted">酒造直送の発送登録は酒造ポータルから行われます。</p>}
           </div>
           <div className="card">
             <h2 style={{ marginTop: 0 }}>内容の修正</h2>
-            <form action={updateOrderAction}>
+            <ActionForm action={updateOrderAction}>
               <input type="hidden" name="id" value={o.id} />
               <div className="inline field">
                 <label>720ml（本）<input type="number" name="q720" min={0} defaultValue={q("720")} style={{ width: 90 }} /></label>
@@ -137,12 +138,12 @@ export default async function OrderDetail({ params, searchParams }: {
               </div>
               <div className="field"><label>社内メモ</label><textarea name="adminNote" rows={2} defaultValue={o.adminNote} /></div>
               <button className="secondary">保存（金額・予定日を再計算）</button>
-            </form>
+            </ActionForm>
           </div>
         </div>
       )}
       {closed && o.status === "発送済み" && (
-        <form action={changeStatusAction}><input type="hidden" name="id" value={o.id} /><input type="hidden" name="to" value="納品済み" /><button>納品済みにする</button></form>
+        <ActionForm action={changeStatusAction}><input type="hidden" name="id" value={o.id} /><input type="hidden" name="to" value="納品済み" /><button>納品済みにする</button></ActionForm>
       )}
     </>
   );

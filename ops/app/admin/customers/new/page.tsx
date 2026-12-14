@@ -1,3 +1,4 @@
+import { ActionForm } from "../../../action-form";
 import { ErrorBox } from "../../../ui";
 import { createCustomerAction } from "../../../actions";
 import { ShopRows } from "../../shop-rows";
@@ -12,7 +13,7 @@ export default async function NewCustomer({ searchParams }: { searchParams: Prom
       <h1>取引先を登録（管理画面から）</h1>
       <p className="small muted">電話・対面・メールで受けた取引申込を登録します。LINEは未連携の状態で作られ、登録後に表示される「連携コード」をお客様にLINEで送ってもらうと紐づきます。</p>
       <ErrorBox error={error} />
-      <form action={createCustomerAction}>
+      <ActionForm action={createCustomerAction}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>会社情報</h2>
           <div className="grid cols-4">
@@ -34,7 +35,7 @@ export default async function NewCustomer({ searchParams }: { searchParams: Prom
           <label className="check"><input type="checkbox" name="tasting" defaultChecked /> 取引承認時に試飲用ボトルを送る（設定で送付オンの場合）</label>
         </div>
         <button>登録</button> <a className="btn secondary" href="/admin/customers">戻る</a>
-      </form>
+      </ActionForm>
     </>
   );
 }
