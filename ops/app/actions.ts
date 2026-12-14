@@ -1,16 +1,29 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { cookies } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
 import { getStore, isDemoMode, resetDemoStore } from "@/lib/store";
-import { requireRole, TOKEN_COOKIE } from "@/lib/auth";
+import { requireRole, roleCookie, TOKEN_COOKIE, type Role } from "@/lib/auth";
 import * as svc from "@/lib/orders";
 import type { OrderItem, OrderStatus, ProductCode, Route, Settings } from "@/lib/types";
 import { todayJST } from "@/lib/dates";
 import { normalizeInvoiceNo } from "@/lib/registration";
 import { EQ720 } from "@/lib/types";
 import * as prodSvc from "@/lib/production-service";
+import { attachPhotos, readItems, toShops, validateCompanyEdit, validateAdminCustomer, validateShopRows, type ShopRow } from "@/lib/admin-ops";
+import { syncLegacy } from "@/lib/shops";
+
+function readShopRows(f: FormData): ShopRow[] {
+  const n = Math.min(50, num(f, "shopCount"));
+  return Array.from({ length: n }, (_, i) => ({
+    id: str(f, `shop${i}.id`), name: str(f, `shop${i}.name`), postalCode: str(f, `shop${i}.postalCode`), prefecture: str(f, `shop${i}.prefecture`),
+    address: str(f, `shop${i}.address`), phone: str(f, `shop${i}.phone`), isDelivery: f.get(`shop${i}.isDelivery`) === "on",
+    listingConsent: f.get(`shop${i}.listingConsent`) === "on", remove: f.get(`shop${i}.remove`) === "on",
+    displayName: str(f, `shop${i}.displayName`), category: str(f, `shop${i}.category`), instagramUrl: str(f, `shop${i}.instagramUrl`),
+    mapUrl: str(f, `shop${i}.mapUrl`), photoData: str(f, `shop${i}.photoData`), photoRemove: f.get(`shop${i}.photoRemove`) === "on",
+  }));
+}
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const num = (f: FormData, k: string) => Number(str(f, k) || 0);
@@ -20,73 +33,121 @@ function back(path: string, err?: unknown): never {
   revalidatePath("/", "layout");
   redirect(path);
 }
-async function run(path: string, fn: () => Promise<unknown>) {
-  try { await fn(); } catch (e) { back(path, e); }
-  back(path);
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** 失敗したらエラーを返す（フォームに表示され、入力は残る）。成功したら path へ */
+async function run(path: string, fn: () => Promise<unknown>, done?: string): Promise<{ error: string } | undefined> {
+  try { await fn(); } catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
+  back(done ? `${path}${path.includes("?") ? "&" : "?"}done=${encodeURIComponent(done)}` : path);
 }
 
 export async function changeStatusAction(f: FormData) {
   await requireRole("admin");
   const id = str(f, "id");
-  await run(`/admin/orders/${id}`, () => svc.changeStatus(getStore(), id, str(f, "to") as OrderStatus));
+  return run(`/admin/orders/${id}?done=%E3%82%B9%E3%83%86%E3%83%BC%E3%82%BF%E3%82%B9%E3%82%92%E5%A4%89%E6%9B%B4%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F`, () => svc.changeStatus(getStore(), id, str(f, "to") as OrderStatus));
 }
 export async function overrideRouteAction(f: FormData) {
   await requireRole("admin");
   const id = str(f, "id");
-  await run(`/admin/orders/${id}`, () => svc.overrideRoute(getStore(), id, str(f, "route") as Route));
+  return run(`/admin/orders/${id}?done=%E3%83%AB%E3%83%BC%E3%83%88%E3%82%92%E5%A4%89%E6%9B%B4%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F`, () => svc.overrideRoute(getStore(), id, str(f, "route") as Route));
 }
 export async function splitOrderAction(f: FormData) {
   await requireRole("admin");
   const id = str(f, "id");
-  await run(`/admin/orders/${id}`, () => svc.splitOrder(getStore(), id));
+  return run(`/admin/orders/${id}?done=%E6%B3%A8%E6%96%87%E3%82%92%E5%88%86%E5%89%B2%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F`, () => svc.splitOrder(getStore(), id));
 }
 export async function updateOrderAction(f: FormData) {
   await requireRole("admin");
   const id = str(f, "id");
   const items: OrderItem[] = (["720", "1800"] as ProductCode[])
     .map((p) => ({ product: p, quantity: num(f, `q${p}`) })).filter((i) => i.quantity > 0);
-  await run(`/admin/orders/${id}`, async () => {
-    if (!items.length) throw new Error("数量を入力してください");
+  return run(`/admin/orders/${id}?done=%E6%B3%A8%E6%96%87%E5%86%85%E5%AE%B9%E3%82%92%E4%BF%9D%E5%AD%98%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F`, async () => {
+    if (!items.length) throw new Error("数量を1本以上入力してください");
     await svc.updateOrderDetails(getStore(), id, items, str(f, "desiredDate") || null, str(f, "adminNote"));
   });
 }
 export async function markShippedAction(f: FormData) {
   await requireRole("admin");
   const id = str(f, "id");
-  await run(`/admin/orders/${id}`, () => svc.markShipped(getStore(), id, str(f, "shipDate") || todayJST(), str(f, "trackingNo")));
+  return run(`/admin/orders/${id}?done=%E7%99%BA%E9%80%81%E6%B8%88%E3%81%BF%E3%81%AB%E3%81%97%E3%81%A6%E3%81%8A%E5%AE%A2%E6%A7%98%E3%81%B8%E9%80%9A%E7%9F%A5%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F`, () => svc.markShipped(getStore(), id, str(f, "shipDate") || todayJST(), str(f, "trackingNo")));
 }
 
 export async function approveCustomerAction(f: FormData) {
   await requireRole("admin");
-  await run("/admin/customers", () => svc.approveCustomer(getStore(), str(f, "id")));
+  return run("/admin/customers?done=%E5%8F%96%E5%BC%95%E6%89%BF%E8%AA%8D%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F%EF%BC%88%E3%81%8A%E5%AE%A2%E6%A7%98%E3%81%B8%E9%80%9A%E7%9F%A5%EF%BC%89", () => svc.approveCustomer(getStore(), str(f, "id")));
 }
 export async function saveCustomerAction(f: FormData) {
   await requireRole("admin");
   const store = getStore();
-  await run("/admin/customers", async () => {
-    const c = await store.getCustomer(str(f, "id"));
-    if (!c) throw new Error("顧客が見つかりません");
-    const usual: OrderItem[] = (["720", "1800"] as ProductCode[])
-      .map((p) => ({ product: p, quantity: num(f, `u${p}`) })).filter((i) => i.quantity > 0);
-    const inv = normalizeInvoiceNo(str(f, "invoiceRegNo"));
-    if (inv && !/^T\d{13}$/.test(inv)) throw new Error("登録番号は T＋13桁です");
-    await store.saveCustomer({
-      ...c, storeName: str(f, "storeName"), companyKana: str(f, "companyKana"), representative: str(f, "representative"),
-      contactName: str(f, "contactName"), phone: str(f, "phone"), contactEmail: str(f, "contactEmail"),
-      billingEmail: str(f, "billingEmail"), invoiceRegNo: inv, kanaName: str(f, "kanaName"),
-      virtualAccount: str(f, "virtualAccount") || null, monthlyVolume: num(f, "monthlyVolume"), note: str(f, "note"), usualItems: usual,
-    });
+  const c = await store.getCustomer(str(f, "id"));
+  if (!c) return { error: "取引先が見つかりません" };
+  const v = validateCompanyEdit({
+    storeName: str(f, "storeName"), companyKana: str(f, "companyKana"), representative: str(f, "representative"), contactName: str(f, "contactName"),
+    phone: str(f, "phone"), contactEmail: str(f, "contactEmail"), billingEmail: str(f, "billingEmail"), invoiceRegNo: str(f, "invoiceRegNo"),
+    kanaName: str(f, "kanaName"), virtualAccount: str(f, "virtualAccount"), monthlyVolume: str(f, "monthlyVolume"),
   });
+  const rows = readShopRows(f);
+  const { shops, errors } = validateShopRows(rows);
+  const usual: OrderItem[] = (["720", "1800"] as ProductCode[]).map((p) => ({ product: p, quantity: num(f, `u${p}`) }));
+  const errs = [...(v.ok ? [] : v.errors), ...errors];
+  if (usual.some((i) => !Number.isInteger(i.quantity) || i.quantity < 0 || i.quantity > 9999)) errs.push("「いつもの」の本数は0〜9,999の整数で入力してください");
+  if (!v.ok || errs.length) return { error: errs.join(" ／ ") };
+  return run("/admin/customers", async () => {
+    const removed = rows.filter((r) => r.remove && r.id).map((r) => r.id);
+    if (removed.length && (await store.listOrders()).some((o) => o.shopId && removed.includes(o.shopId)))
+      throw new Error("注文のある店舗は削除できません（配送先のチェックを外してください）");
+    await store.saveCustomer(syncLegacy({
+      ...c, ...v.value, note: str(f, "note"), usualItems: usual.filter((i) => i.quantity > 0),
+      shops: await attachPhotos(shops, toShops(shops, c.shops)),
+    }));
+  }, `「${v.value.storeName}」を保存しました`);
+}
+
+export async function createCustomerAction(f: FormData) {
+  await requireRole("admin");
+  const store = getStore();
+  const v = validateAdminCustomer({
+    companyName: str(f, "companyName"), companyKana: str(f, "companyKana"), representative: str(f, "representative"),
+    contactName: str(f, "contactName"), contactPhone: str(f, "contactPhone"), contactEmail: str(f, "contactEmail"),
+    billingEmail: str(f, "billingEmail"), invoiceRegNo: str(f, "invoiceRegNo"), transferKana: str(f, "transferKana"),
+    monthlyVolume: str(f, "monthlyVolume"), note: str(f, "note"), shops: readShopRows(f), confirmed: f.get("confirmed") === "on",
+  });
+  if (!v.ok) return { error: v.errors.join(" ／ ") };
+  const c = { ...v.customer, tastingEnabled: f.get("tasting") === "on" };
+  return run(`/admin/customers?created=${c.id}`, async () => {
+    await store.saveCustomer({ ...c, shops: await attachPhotos(validateShopRows(readShopRows(f)).shops, c.shops) });
+    if (f.get("approveNow") === "on") await svc.approveCustomer(store, c.id);
+  });
+}
+
+export async function createAdminOrderAction(f: FormData) {
+  await requireRole("admin");
+  const customerId = str(f, "customerId");
+  let id = "";
+  try {
+    const o = await svc.createOrderByAdmin(getStore(), {
+      customerId, shopId: str(f, "shopId"), items: readItems(num(f, "q720"), num(f, "q1800")),
+      desiredDate: str(f, "desiredDate") || null, adminNote: str(f, "adminNote"), mode: str(f, "mode") === "ask" ? "ask" : "confirm",
+    });
+    id = o.id;
+  } catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
+  back(`/admin/orders/${id}`);
 }
 
 export async function addReceiptAction(f: FormData) {
   await requireRole("admin");
-  await run("/admin/stock", async () => {
+  return run("/admin/stock?done=%E5%85%A5%E8%8D%B7%E3%82%92%E7%99%BB%E9%8C%B2%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F", async () => {
     const q = num(f, "quantity");
-    if (!q) throw new Error("数量を入力してください");
+    if (!Number.isInteger(q) || q === 0 || Math.abs(q) > 100000) throw new Error("本数は 0 以外の整数（-100,000〜100,000）で入力してください");
+    const day = str(f, "receivedOn") || todayJST();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > todayJST()) throw new Error("入荷日は今日以前の日付を入れてください");
+    if (q < 0) {
+      const { stockLevels } = await import("@/lib/stock");
+      const lv = stockLevels(await getStore().listReceipts(), await getStore().listOrders())[str(f, "product") as ProductCode];
+      if (lv.available + q < 0) throw new Error(`利用可能な在庫（${lv.available}本）より多くは減らせません`);
+    }
     await getStore().addReceipt({
       id: crypto.randomUUID(), product: str(f, "product") as ProductCode, quantity: q,
-      receivedOn: str(f, "receivedOn") || todayJST(), note: str(f, "note"),
+      receivedOn: day, note: str(f, "note"),
     });
     // TTへの入荷は原酒の瓶詰め分として仕込みバッチから払い出す（FIFO）
     if (q > 0) await prodSvc.consumeForBottling(getStore(), q * EQ720[str(f, "product") as ProductCode], `TT入荷 ${q}本`);
@@ -99,19 +160,19 @@ export async function saveForecastAction(f: FormData) {
     const [, month, product] = k.split(":");
     return { month, product: product as ProductCode, quantity: Math.max(0, num(f, k)) };
   });
-  await run("/admin/summary?saved=1", () => getStore().saveForecast(rows));
+  return run("/admin/summary?saved=1&done=%E4%BA%88%E6%B8%AC%E3%82%92%E4%BF%9D%E5%AD%98%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F", () => getStore().saveForecast(rows));
 }
 
 export async function saveSettingsAction(f: FormData) {
   await requireRole("admin");
-  await run("/admin/settings?saved=1", async () => {
+  return run("/admin/settings", async () => {
     const store = getStore();
     const cur = await store.getSettings();
     const s: Settings = {
       ...cur,
       salesEnabled: f.get("salesEnabled") === "on",
       priceByProduct: { "720": num(f, "price720"), "1800": num(f, "price1800") },
-      bottlesPerCase: { "720": num(f, "bpc720") || 6, "1800": num(f, "bpc1800") || 6 },
+      bottlesPerCase: { "720": num(f, "bpc720"), "1800": num(f, "bpc1800") },
       ttShippingFee: num(f, "ttShippingFee"),
       kuraShippingFeePerCase: num(f, "kuraShippingFeePerCase"),
       freeShippingMinCases: num(f, "freeShippingMinCases"),
@@ -127,33 +188,35 @@ export async function saveSettingsAction(f: FormData) {
       issuerAddress: str(f, "issuerAddress"),
       tastingEnabled: f.get("tastingEnabled") === "on",
       tastingItems: (["720", "1800"] as ProductCode[]).map((p) => ({ product: p, quantity: num(f, `tasting${p}`) })).filter((i) => i.quantity > 0),
-      publicStoresShowAddress: f.get("publicStoresShowAddress") === "on",
       termsUrl: str(f, "termsUrl") || "/terms",
       realisationRate: num(f, "realisationRatePct") / 100,
       safetyStock: num(f, "safetyStock"),
-      productionLeadMonths: num(f, "productionLeadMonths") || 3,
+      safetyRate: num(f, "safetyRatePct") / 100,
+      productionLeadMonths: num(f, "productionLeadMonths"),
       minBatchBottles: num(f, "minBatchBottles"),
-      takeBackMonths: num(f, "takeBackMonths") || 12,
+      takeBackMonths: num(f, "takeBackMonths"),
       takeBackWarnDays: num(f, "takeBackWarnDays"),
       ttMaxCases: num(f, "ttMaxCases"),
       ttPrefectures: str(f, "ttPrefectures").split(/[,、\s]+/).filter(Boolean),
       ttLeadDays: num(f, "ttLeadDays"),
       kuraLeadDays: num(f, "kuraLeadDays"),
     };
+    const errs = settingsErrors(s);
+    if (errs.length) throw new Error(errs.join(" ／ "));
     await store.saveSettings(s);
-  });
+  }, "設定を保存しました");
 }
 
 export async function kuraShipAction(f: FormData) {
   await requireRole("kura");
-  await run("/kura", () => svc.kuraMarkShipped(getStore(), str(f, "id"), str(f, "shipDate") || todayJST(), str(f, "trackingNo")));
+  return run("/kura?done=%E7%99%BA%E9%80%81%E6%B8%88%E3%81%BF%E3%81%AB%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F%EF%BC%88%E3%81%8A%E5%AE%A2%E6%A7%98%E3%81%B8LINE%E3%81%A7%E3%81%8A%E7%9F%A5%E3%82%89%E3%81%9B%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F%EF%BC%89", () => svc.kuraMarkShipped(getStore(), str(f, "id"), str(f, "shipDate") || todayJST(), str(f, "trackingNo")));
 }
 
 // ---- デモ用シミュレーター（デモモードのみ） ----
 function demoOnly() { if (!isDemoMode()) throw new Error("シミュレーターはデモモードでのみ使用できます"); }
 export async function simulateTextAction(f: FormData) {
   const user = str(f, "user");
-  await run(`/dev/simulate?user=${encodeURIComponent(user)}`, async () => {
+  return run(`/dev/simulate?user=${encodeURIComponent(user)}`, async () => {
     demoOnly();
     await getStore().addOutbox({ id: crypto.randomUUID(), to: user, kind: "incoming", text: str(f, "text"), createdAt: new Date().toISOString() });
     await svc.handleText(getStore(), user, str(f, "text"), null, { bypassSalesGate: f.get("bypass") === "on" });
@@ -161,10 +224,11 @@ export async function simulateTextAction(f: FormData) {
 }
 export async function simulatePostbackAction(f: FormData) {
   const user = str(f, "user");
-  await run(`/dev/simulate?user=${encodeURIComponent(user)}`, async () => {
+  const r = await run(`/dev/simulate?user=${encodeURIComponent(user)}`, async () => {
     demoOnly();
     await svc.handlePostback(getStore(), user, str(f, "data"), null, { bypassSalesGate: true });
   });
+  if (r) back(`/dev/simulate?user=${encodeURIComponent(user)}`, new Error(r.error));
 }
 export async function resetDemoAction() {
   demoOnly();
@@ -177,27 +241,36 @@ export async function loginAction(f: FormData) {
   if (isDemoMode()) redirect("/admin");
   const sb = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
   const { data, error } = await sb.auth.signInWithPassword({ email: str(f, "email"), password: str(f, "password") });
-  if (error || !data.session) redirect("/login?error=" + encodeURIComponent("メールアドレスまたはパスワードが違います"));
-  (await cookies()).set(TOKEN_COOKIE, data.session.access_token, {
-    httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: data.session.expires_in,
-  });
+  if (error || !data.session) return { error: "メールアドレスまたはパスワードが違います" };
   const { data: p } = await createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
     .from("profiles").select("role").eq("id", data.user!.id).maybeSingle();
-  redirect(p?.role === "kura" ? "/kura" : "/admin");
+  const role = p?.role as Role | undefined;
+  if (role !== "admin" && role !== "kura") return { error: "このアカウントには権限が設定されていません" };
+  // ロールごとに別のCookieに保存（管理者と酒造に同じブラウザで同時ログインできる）
+  const jar = await cookies();
+  jar.set(roleCookie(role), data.session.access_token, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: data.session.expires_in });
+  jar.delete(TOKEN_COOKIE);
+  redirect(role === "kura" ? "/kura" : "/admin");
 }
-export async function logoutAction() {
-  (await cookies()).delete(TOKEN_COOKIE);
+/** 指定したロールだけログアウト（もう一方のログインは残る） */
+export async function logoutAction(f: FormData) {
+  const jar = await cookies();
+  const role = str(f, "role");
+  if (role === "admin" || role === "kura") jar.delete(roleCookie(role));
+  else { jar.delete(roleCookie("admin")); jar.delete(roleCookie("kura")); }
+  jar.delete(TOKEN_COOKIE);
   redirect("/login");
 }
 
 // ---- 入金 ----
 import * as pay from "@/lib/payments/service";
-import { parseBankCsv } from "@/lib/payments/csv";
+import { countCsvRows, parseBankCsv } from "@/lib/payments/csv";
+import { settingsErrors } from "@/lib/settings-check";
 
 export async function markPaidAction(f: FormData) {
   await requireRole("admin");
   const id = str(f, "id");
-  await run(`/admin/orders/${id}`, async () => {
+  return run(`/admin/orders/${id}?done=%E5%85%A5%E9%87%91%E7%A2%BA%E8%AA%8D%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F`, async () => {
     const o = await getStore().getOrder(id);
     await svc.markPaid(getStore(), id, o?.total ?? 0, "管理者が手動で入金確認");
   });
@@ -205,7 +278,7 @@ export async function markPaidAction(f: FormData) {
 export async function extendDeadlineAction(f: FormData) {
   await requireRole("admin");
   const id = str(f, "id");
-  await run(`/admin/orders/${id}`, () => pay.extendDeadline(getStore(), id, str(f, "deadline")));
+  return run(`/admin/orders/${id}?done=%E6%8C%AF%E8%BE%BC%E6%9C%9F%E9%99%90%E3%82%92%E5%BB%B6%E9%95%B7%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F`, () => pay.extendDeadline(getStore(), id, str(f, "deadline")));
 }
 export async function uploadCsvAction(f: FormData) {
   await requireRole("admin");
@@ -217,23 +290,38 @@ export async function uploadCsvAction(f: FormData) {
     // 銀行CSVは Shift_JIS が多い
     text = utf8.includes("\uFFFD") ? new TextDecoder("shift_jis").decode(buf) : utf8;
   }
-  await run("/admin/payments?imported=1", () => pay.applyIncoming(getStore(), parseBankCsv(text), { sample: isDemoMode() }));
+  if (!text.trim()) return { error: "CSVファイルを選ぶか、CSVを貼り付けてください" };
+  let q = "";
+  try {
+    const rows = parseBankCsv(text);
+    const before = new Set((await getStore().listTransactions()).map((t) => `${t.provider}:${t.externalId}`));
+    const fresh = rows.filter((r) => !before.has(`${r.provider}:${r.externalId}`));
+    const res = await pay.applyIncoming(getStore(), rows, { sample: isDemoMode() });
+    const added = res.filter((t) => !before.has(`${t.provider}:${t.externalId}`));
+    q = `n=${fresh.length}&matched=${added.filter((t) => t.status === "照合済み").length}&dup=${rows.length - fresh.length}&skip=${countCsvRows(text) - rows.length}`;
+  } catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
+  back(`/admin/payments?imported=1&${q}`);
 }
 export async function applyTxAction(f: FormData) {
   await requireRole("admin");
-  await run("/admin/payments", () => pay.applyTransactionToOrder(getStore(), str(f, "txId"), str(f, "orderId")));
+  return run("/admin/payments?done=%E5%85%A5%E9%87%91%E3%82%92%E6%B3%A8%E6%96%87%E3%81%AB%E5%85%85%E5%BD%93%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F", () => pay.applyTransactionToOrder(getStore(), str(f, "txId"), str(f, "orderId")));
 }
 export async function dismissTxAction(f: FormData) {
   await requireRole("admin");
-  await run("/admin/payments", () => pay.dismissTransaction(getStore(), str(f, "txId"), str(f, "note")));
+  return run("/admin/payments?done=%E5%AF%BE%E5%BF%9C%E6%B8%88%E3%81%BF%E3%81%AB%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F", () => pay.dismissTransaction(getStore(), str(f, "txId"), str(f, "note")));
 }
 export async function runJobsAction(f: FormData) {
   await requireRole("admin");
-  await run("/admin/payments?jobs=1", () => pay.runPaymentJobs(getStore(), str(f, "today") || todayJST()));
+  let q = "";
+  try {
+    const r = await pay.runPaymentJobs(getStore(), (isDemoMode() && str(f, "today")) || todayJST());
+    q = `reminded=${r.reminded.length}&expired=${r.expired.length}`;
+  } catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
+  back(`/admin/payments?jobs=1&${q}`);
 }
 export async function simulatePaymentAction(f: FormData) {
   const user = str(f, "user");
-  await run(`/dev/simulate?user=${encodeURIComponent(user)}&paid=1`, async () => {
+  return run(`/dev/simulate?user=${encodeURIComponent(user)}&paid=1`, async () => {
     demoOnly();
     await pay.applyIncoming(getStore(), [{
       provider: "csv", externalId: crypto.randomUUID(), date: todayJST(), amount: num(f, "amount"),
@@ -245,19 +333,21 @@ export async function simulatePaymentAction(f: FormData) {
 // ---- 取引先・特典 ----
 export async function toggleTastingAction(f: FormData) {
   await requireRole("admin");
-  await run("/admin/customers", async () => {
+  return run("/admin/customers?done=%E8%A9%A6%E9%A3%B2%E3%83%9C%E3%83%88%E3%83%AB%E3%81%AE%E8%A8%AD%E5%AE%9A%E3%82%92%E5%A4%89%E6%9B%B4%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F", async () => {
     const c = await getStore().getCustomer(str(f, "id"));
     if (c) await getStore().saveCustomer({ ...c, tastingEnabled: !c.tastingEnabled });
   });
 }
 export async function toggleListedAction(f: FormData) {
   await requireRole("admin");
-  await run("/admin/customers", async () => {
+  return run("/admin/customers?done=%E5%85%AC%E5%BC%8F%E3%82%B5%E3%82%A4%E3%83%88%E3%81%B8%E3%81%AE%E6%8E%B2%E8%BC%89%E3%82%92%E5%88%87%E3%82%8A%E6%9B%BF%E3%81%88%E3%81%BE%E3%81%97%E3%81%9F", async () => {
     const c = await getStore().getCustomer(str(f, "id"));
     if (!c) return;
     const shopId = str(f, "shopId");
     const shop = c.shops.find((s) => s.id === shopId);
-    if (shop && !shop.listingConsent && !shop.listed) throw new Error("掲載に同意していない店舗は掲載できません");
+    if (shop && !shop.listed && !c.approved) throw new Error("取引承認前の取引先は公式サイトに載せられません");
+    if (shop && !shop.listed && !shop.listingConsent) throw new Error("掲載に同意していない店舗は公式サイトに載せられません");
+    if (shop && !shop.listed && !shop.category) throw new Error(`「${shop.name}」の業態が未入力です。編集から業態を選んでください`);
     await getStore().saveCustomer({ ...c, shops: c.shops.map((s) => (s.id === shopId ? { ...s, listed: !s.listed } : s)) });
   });
 }
@@ -268,15 +358,15 @@ import type { BatchStatus } from "@/lib/types";
 
 export async function createBatchAction(f: FormData) {
   await requireRole("admin");
-  await run("/admin/production", () => prod.createBatch(getStore(), str(f, "plannedDate"), num(f, "bottles"), str(f, "note")));
+  return run("/admin/production?done=%E4%BB%95%E8%BE%BC%E3%81%BF%E3%82%92%E8%A8%88%E7%94%BB%E3%81%AB%E8%BF%BD%E5%8A%A0%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F", () => prod.createBatch(getStore(), str(f, "completionDate"), num(f, "bottles"), str(f, "note")));
 }
 export async function issueProductionOrderAction(f: FormData) {
   await requireRole("admin");
-  await run("/admin/production", () => prod.issueProductionOrder(getStore(), str(f, "id")));
+  return run("/admin/production?done=%E4%BB%95%E8%BE%BC%E3%81%BF%E7%99%BA%E6%B3%A8%E3%82%92%E5%87%BA%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F%EF%BC%88%E9%85%92%E9%80%A0%E3%83%9D%E3%83%BC%E3%82%BF%E3%83%AB%E3%81%AB%E8%A1%A8%E7%A4%BA%EF%BC%89", () => prod.issueProductionOrder(getStore(), str(f, "id")));
 }
 export async function setBatchStatusAction(f: FormData) {
   await requireRole("admin");
-  await run("/admin/production", () => prod.setBatchStatus(getStore(), str(f, "id"), str(f, "status") as BatchStatus, str(f, "date")));
+  return run("/admin/production?done=%E4%BB%95%E8%BE%BC%E3%81%BF%E3%81%AE%E7%8A%B6%E6%85%8B%E3%82%92%E6%9B%B4%E6%96%B0%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F", () => prod.setBatchStatus(getStore(), str(f, "id"), str(f, "status") as BatchStatus, str(f, "date")));
 }
 export async function publishForecastAction(f: FormData) {
   await requireRole("admin");
@@ -284,16 +374,16 @@ export async function publishForecastAction(f: FormData) {
     const [, month, product] = k.split(":");
     return { month, product: product as ProductCode, quantity: Math.max(0, num(f, k)) };
   });
-  await run("/admin/production?published=1", () => prod.publishForecast(getStore(), rows));
+  return run("/admin/production?published=1", () => prod.publishForecast(getStore(), rows));
 }
 export async function kuraAcceptAction(f: FormData) {
   await requireRole("kura");
-  await run("/kura?tab=production", () => prod.kuraAcceptBatch(getStore(), str(f, "id")));
+  return run("/kura?tab=production&done=%E5%8F%97%E8%AB%BE%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F", () => prod.kuraAcceptBatch(getStore(), str(f, "id")));
 }
 
 export async function markPaidRowAction(f: FormData) {
   await requireRole("admin");
-  await run("/admin/payments", async () => {
+  return run("/admin/payments?done=%E5%85%A5%E9%87%91%E7%A2%BA%E8%AA%8D%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F", async () => {
     const o = await getStore().getOrder(str(f, "id"));
     if (!o) throw new Error("注文が見つかりません");
     await svc.markPaid(getStore(), o.id, o.total, "管理者が入金確認（振込）");

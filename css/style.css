@@ -109,6 +109,22 @@ p.t{font-size:14px;line-height:2;color:var(--k2)}
 .pf small{font-size:8px;margin-left:3px}
 .pf a.on{background:var(--y);color:var(--k);font-weight:700;box-shadow:0 2px 0 var(--k)}
 .pf a.on:after{content:" →"}
+.pf a.on small{font-size:8px;margin-left:3px;font-weight:400}
+.st-list{display:grid;gap:14px;margin-top:16px}
+.st-card{background:#fff;border:1.5px solid var(--k);border-radius:14px;overflow:hidden;text-align:left}
+.st-im{aspect-ratio:16/6.4;background:#2a2622 center/cover no-repeat}
+.st-bd{padding:14px 16px 16px}
+.st-nm{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.st-nm b{font-size:17px;font-weight:700;letter-spacing:.02em}
+.st-kd{font-size:11px;font-weight:700;border:1.5px solid var(--k);border-radius:99px;padding:2px 9px;line-height:1.3}
+.st-ad{font-size:12.5px;color:var(--k2);margin:6px 0 0;line-height:1.7}
+.st-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.st-btns.one{grid-template-columns:1fr}
+.st-btns a{display:flex;align-items:center;justify-content:center;gap:6px;border-radius:8px;padding:11px 8px;font-size:13.5px;font-weight:700;border:1.5px solid var(--k);color:var(--k)}
+.st-btns a svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
+.st-btns .st-ig{background:var(--y);border-color:var(--y)}
+.st-btns .st-map{background:#fff}
+@media(min-width:768px){.st-list{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}}
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:10.5px;color:var(--k2);margin-top:10px}
 .legend b{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px}
 

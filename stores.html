@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>飲めるお店｜TEGETEGE</title>
+<meta name="description" content="TEGETEGE（とうもろこし焼酎）が飲めるお店の一覧です。">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+JP:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<style>
+body{background:#fff}
+.sh{padding:16px 22px;border-bottom:1px solid var(--line);background:var(--c)}
+.sh a{font-family:Montserrat,sans-serif;font-weight:600;letter-spacing:.3em;font-size:18px;color:var(--k)}
+.sm{max-width:960px;margin:0 auto;padding:32px 22px 80px}
+.sm h1{text-align:center;font-size:28px;letter-spacing:.12em;margin:0 auto 4px;display:table;padding-bottom:8px;border-bottom:3px solid var(--k)}
+.sm .rg{font-size:13px;font-weight:700;color:var(--k2);margin:26px 0 8px}
+.sm .pp{display:flex;flex-wrap:wrap;gap:8px}
+.sm .pp a,.sm .pp span{font-size:14px;padding:7px 16px;border-radius:99px;background:#E7E1D4;color:#A39B8E;line-height:1.2}
+.sm .pp a{color:var(--k);background:#F3EBD6}
+.sm .pp a.cur{background:var(--y);font-weight:700}
+.sm .pp small{font-size:10px;margin-left:3px}
+.sm .none{color:var(--k2);font-size:14px;margin-top:24px;text-align:center}
+.sm .back{display:inline-block;margin-top:32px;font-size:14px;font-weight:700;color:var(--k)}
+.must{background:var(--k);color:var(--y);padding:12px 16px;border-radius:6px;font-weight:700;margin-top:40px;font-size:13px;line-height:1.8}
+</style>
+</head>
+<body>
+<header class="sh"><a href="/">TEGETEGE</a></header>
+<main class="sm" id="stores" data-api="https://admin.tegetege.co.jp/api/public/stores">
+  <h1>飲めるお店</h1>
+  <div class="rg" id="rg"></div>
+  <div class="pp" id="pp"></div>
+  <div class="st-list" id="list"></div>
+  <p class="none" id="none" hidden>この地域の飲めるお店は準備中です。</p>
+  <a class="back" href="/#where">← 都道府県の一覧へ戻る</a>
+  <div class="must">20歳未満の者の飲酒は法律で禁止されています。<br>20歳未満の者に対しては酒類を販売しません。</div>
+</main>
+<script>
+/* 公開APIから「公式サイトに載せる」がONの店を取得し、選んだ都道府県の店カードを表示 */
+(function(){
+  var REG=[['北海道・東北',['北海道','青森','岩手','宮城','秋田','山形','福島']],['関東',['茨城','栃木','群馬','埼玉','千葉','東京','神奈川']],
+    ['中部',['新潟','富山','石川','福井','山梨','長野','岐阜','静岡','愛知']],['近畿',['三重','滋賀','京都','大阪','兵庫','奈良','和歌山']],
+    ['中国',['鳥取','島根','岡山','広島','山口']],['四国',['徳島','香川','愛媛','高知']],['九州・沖縄',['福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄']]];
+  var root=document.getElementById('stores'),FALLBACK='/images/drink-corn.jpg';
+  var pref='';try{pref=new URLSearchParams(location.search).get('pref')||''}catch(e){}
+  pref=pref==='北海道'?pref:pref.replace(/[都府県]$/,'');
+  var region=REG.filter(function(r){return r[1].indexOf(pref)>=0})[0];
+  function short(p){return p==='北海道'?p:p.replace(/[都府県]$/,'')}
+  function el(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
+  function safe(u){return typeof u==='string'&&/^https:\/\//.test(u)?u:null}
+  var IG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1" fill="currentColor" stroke="none"/></svg>';
+  var PIN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+  function card(s){
+    var c=el('div','st-card'),im=el('div','st-im');
+    im.style.backgroundImage='url("'+(safe(s.photoUrl)||FALLBACK).replace(/"/g,'%22')+'")';
+    var bd=el('div','st-bd'),nm=el('div','st-nm');nm.appendChild(el('b',null,s.name));if(s.category)nm.appendChild(el('span','st-kd',s.category));
+    bd.appendChild(nm);bd.appendChild(el('p','st-ad',s.address||''));
+    var bt=el('div','st-btns'),ig=safe(s.instagramUrl),mp=safe(s.mapUrl);
+    function btn(cls,href,svg,label){var a=el('a',cls);a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.innerHTML=svg;a.appendChild(document.createTextNode(label));bt.appendChild(a)}
+    if(ig)btn('st-ig',ig,IG,'Instagram');
+    if(mp)btn('st-map',mp,PIN,'地図で見る');
+    if(!ig||!mp)bt.classList.add('one');
+    bd.appendChild(bt);c.appendChild(im);c.appendChild(bd);return c;
+  }
+  if(region){document.title='飲めるお店（'+pref+'）｜TEGETEGE';document.getElementById('rg').textContent=region[0]}
+  function render(by){
+    var pp=document.getElementById('pp');pp.textContent='';
+    (region?region[1]:[]).forEach(function(p){
+      var n=(by[p]||[]).length,x;
+      if(n){x=el('a',p===pref?'cur':'',p);x.href='/stores?pref='+encodeURIComponent(p);if(p===pref)x.setAttribute('aria-current','page')}
+      else{x=el('span',null,p);x.appendChild(el('small',null,'準備中'))}
+      pp.appendChild(x);
+    });
+    var list=document.getElementById('list');list.textContent='';
+    (by[pref]||[]).forEach(function(s){list.appendChild(card(s))});
+    document.getElementById('none').hidden=!!(by[pref]||[]).length;
+  }
+  render({});
+  if(!window.fetch)return;
+  fetch(root.getAttribute('data-api'),{mode:'cors'}).then(function(r){return r.ok?r.json():null}).then(function(d){
+    var by={};((d&&d.stores)||[]).forEach(function(s){var k=short(s.prefecture||'');(by[k]=by[k]||[]).push(s)});render(by);
+  }).catch(function(){});
+})();
+</script>
+</body>
+</html>

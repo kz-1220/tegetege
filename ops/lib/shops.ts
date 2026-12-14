@@ -30,7 +30,7 @@ export function findShopInText(c: Customer, text: string): Shop | null {
 /** 旧データ互換: 代表店舗の値を storeName/address 等に反映 */
 export function syncLegacy(c: Customer): Customer {
   const s = deliveryShops(c)[0] ?? c.shops[0];
-  return s ? { ...c, address: fullAddress(s), postalCode: s.postalCode, phone: s.phone || c.phone } : c;
+  return s ? { ...c, address: fullAddress(s), postalCode: s.postalCode, phone: c.phone || s.phone } : c;
 }
 
 export function cityOf(address: string): string {

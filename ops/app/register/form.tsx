@@ -2,6 +2,8 @@
 import { useActionState, useState } from "react";
 import { registerAction, type RegisterState } from "./actions";
 import { PREFECTURES } from "@/lib/registration";
+import { SHOP_CATEGORIES } from "@/lib/types";
+import { PhotoInput } from "../photo-input";
 
 const init: RegisterState = { errors: [], done: false, input: null };
 
@@ -48,13 +50,22 @@ export function RegisterForm({ token, termsUrl, conditions, liffId }: { token: s
             <div className="field"><label>店舗名 *<input name={`shop${i}.name`} defaultValue={sv?.name} style={{ width: "100%" }} /></label></div>
             <div className="grid cols-2">
               <label>郵便番号 *<input name={`shop${i}.postalCode`} defaultValue={sv?.postalCode} inputMode="numeric" placeholder="530-0001" style={{ width: "100%" }} /></label>
-              <label>都道府県 *<select name={`shop${i}.prefecture`} defaultValue={sv?.prefecture ?? "大阪府"} style={{ width: "100%" }}>
-                {PREFECTURES.map((p) => <option key={p}>{p}</option>)}</select></label>
+              <label>都道府県 *<select name={`shop${i}.prefecture`} defaultValue={sv?.prefecture ?? ""} style={{ width: "100%" }}>
+                <option value="">選んでください</option>{PREFECTURES.map((p) => <option key={p}>{p}</option>)}</select></label>
             </div>
             <div className="field"><label>住所（市区町村以降） *<input name={`shop${i}.address`} defaultValue={sv?.address} style={{ width: "100%" }} /></label></div>
             <div className="field"><label>店舗電話 *<input name={`shop${i}.phone`} type="tel" defaultValue={sv?.phone} style={{ width: "100%" }} /></label></div>
             <label className="check"><input type="checkbox" name={`shop${i}.isDelivery`} defaultChecked={sv?.isDelivery ?? true} /> 配送先として使う</label>
-            <label className="check"><input type="checkbox" name={`shop${i}.listingConsent`} defaultChecked={sv?.listingConsent ?? false} /> TEGETEGEの取扱店としてWebサイトに掲載してよい（店名・地域）</label>
+            <div className="to" style={{ marginTop: 12, fontSize: 14 }}>公式サイト「飲めるお店」への掲載</div>
+            <div className="grid cols-2">
+              <label>店名（表示用） *<input name={`shop${i}.displayName`} defaultValue={sv?.displayName} placeholder="例: 〇〇酒場 心斎橋店" style={{ width: "100%" }} /></label>
+              <label>業態 *<select name={`shop${i}.category`} defaultValue={sv?.category ?? ""} style={{ width: "100%" }}>
+                <option value="">選んでください</option>{SHOP_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></label>
+            </div>
+            <div className="field"><label>Instagram URL（任意）<input name={`shop${i}.instagramUrl`} defaultValue={sv?.instagramUrl} inputMode="url" placeholder="https://www.instagram.com/お店のID/" style={{ width: "100%" }} /></label></div>
+            <div className="field"><label>Googleマップ URL（任意・空欄なら住所から自動で作ります）<input name={`shop${i}.mapUrl`} defaultValue={sv?.mapUrl} inputMode="url" placeholder="https://maps.app.goo.gl/..." style={{ width: "100%" }} /></label></div>
+            <div className="field"><span>お店の写真（任意・1枚。なければ商品写真を表示します）</span><PhotoInput name={`shop${i}`} initialData={sv?.photoData} /></div>
+            <label className="check"><input type="checkbox" name={`shop${i}.listingConsent`} defaultChecked={sv?.listingConsent ?? false} /> 公式サイト・インスタへの掲載に同意する（店名・業態・住所・写真・Instagram）</label>
           </div>
         );
       })}

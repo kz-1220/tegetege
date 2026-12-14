@@ -1,3 +1,4 @@
+import { ActionForm } from "../../action-form";
 import { getStore } from "@/lib/store";
 import { PRODUCTS, type ProductCode } from "@/lib/types";
 import { addMonths, todayJST } from "@/lib/dates";
@@ -16,7 +17,7 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
   const sum = (m: string, p: ProductCode) => counted.filter((o) => o.createdAt.slice(0, 7) === m)
     .reduce((a, o) => a + o.items.filter((i) => i.product === p).reduce((b, i) => b + i.quantity, 0), 0);
   const sales = (m: string) => counted.filter((o) => o.createdAt.slice(0, 7) === m).reduce((a, o) => a + o.total, 0);
-  const next6 = Array.from({ length: 6 }, (_, i) => addMonths(thisMonth, i + 1));
+  const next6 = Array.from({ length: 6 }, (_, i) => addMonths(thisMonth, i));
   const fc = (m: string, p: ProductCode) => forecast.find((f) => f.month === m && f.product === p)?.quantity ?? 0;
   return (
     <>
@@ -31,19 +32,14 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
         ))}</tbody>
       </table></div>
 
-      <h2>6か月予測（酒造へ毎月末送付）</h2>
-      {saved && <div className="notice">保存しました。酒造ポータルに反映されています。</div>}
-      <form action={saveForecastAction}>
-        <div className="table-wrap"><table>
-          <thead><tr><th>商品</th>{next6.map((m) => <th key={m} className="num">{m}</th>)}</tr></thead>
-          <tbody>{P.map((p) => (
-            <tr key={p}><td>{PRODUCTS[p]}（本）</td>{next6.map((m) => (
-              <td key={m} className="num"><input type="number" min={0} name={`fc:${m}:${p}`} defaultValue={fc(m, p)} style={{ width: 80, textAlign: "right" }} /></td>
-            ))}</tr>
-          ))}</tbody>
-        </table></div>
-        <p><button>予測を保存</button> <span className="small muted">過去6か月の実績を参考に入力してください。酒造ポータルでは数量のみ表示されます。</span></p>
-      </form>
+      <h2>6か月予測（酒造へ送付済みの内容）</h2>
+      <p className="small muted">予測の作成・修正・送付は <a href="/admin/production">仕込み計画</a> の画面で行います（入力場所を1か所にまとめています）。{s.forecastPublishedAt ? `前回送付: ${s.forecastPublishedAt.slice(0, 10)}` : "まだ送付していません。"}</p>
+      <div className="table-wrap"><table>
+        <thead><tr><th>商品</th>{next6.map((m) => <th key={m} className="num">{m}</th>)}</tr></thead>
+        <tbody>{P.map((p) => (
+          <tr key={p}><td>{PRODUCTS[p]}（本）</td>{next6.map((m) => <td key={m} className="num">{fc(m, p)}</td>)}</tr>
+        ))}</tbody>
+      </table></div>
     </>
   );
 }

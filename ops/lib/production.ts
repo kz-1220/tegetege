@@ -41,7 +41,7 @@ export interface PlanInput {
  * 今月から6か月の需給と仕込み推奨。
  * 需要 = 確定需要（承認済み〜出荷待ちの注文、お届け予定月）＋ 見込み需要（承認済み顧客の月間取引予定数 × 実現率）
  * 供給 = 完成・保管中の残量 ＋ TT手元在庫 ＋ 仕込み中/発注済/計画中のバッチ（完成予定月に加算）
- * 月末残が安全在庫を下回る月に不足。推奨量 = max(最小ロット, 不足量)、仕込み開始 = 不足月の初日 − リードタイム。
+ * 安全在庫 = その月の確定需要 × 安全在庫率 ＋ 固定の安全在庫。月末残が安全在庫を下回る月に不足。推奨量 = max(最小ロット, 不足量)、仕込み開始 = 不足月の初日 − リードタイム。
  * 推奨した仕込みは以後の月の供給に含めて計算する（二重に推奨しない）。
  */
 export function planProduction(p: PlanInput, months = 6): PlanRow[] {
@@ -66,7 +66,8 @@ export function planProduction(p: PlanInput, months = 6): PlanRow[] {
     const demand = confirmed + overdue + expected;
     const opening = balance;
     const closing = opening + added - demand;
-    const shortfall = Math.max(0, s.safetyStock - closing);
+    const safety = (s.safetyStock || 0) + Math.ceil((confirmed + overdue) * (s.safetyRate || 0));
+    const shortfall = Math.max(0, safety - closing);
     let recommendation: PlanRow["recommendation"] = null;
     if (shortfall > 0) {
       const bottles = Math.max(s.minBatchBottles, Math.ceil(shortfall));
@@ -74,7 +75,7 @@ export function planProduction(p: PlanInput, months = 6): PlanRow[] {
       recommendation = { bottles, startBy, urgent: startBy < p.today };
       balance = closing + bottles;
     } else balance = closing;
-    rows.push({ month, confirmed: confirmed + overdue, expected, demand, added, opening, closing, safety: s.safetyStock, shortfall, recommendation });
+    rows.push({ month, confirmed: confirmed + overdue, expected, demand, added, opening, closing, safety, shortfall, recommendation });
   }
   return rows;
 }

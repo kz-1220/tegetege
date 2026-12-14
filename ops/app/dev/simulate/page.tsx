@@ -1,3 +1,4 @@
+import { ActionForm } from "../../action-form";
 import { notFound } from "next/navigation";
 import { getStore, isDemoMode } from "@/lib/store";
 import { simulateTextAction, simulatePostbackAction, resetDemoAction, simulatePaymentAction } from "../../actions";
@@ -26,7 +27,7 @@ export default async function Simulate({ searchParams }: { searchParams: Promise
       <ErrorBox error={error} />
       <div className="grid cols-2">
         <div>
-          <form action={simulateTextAction} className="card">
+          <ActionForm action={simulateTextAction} className="card">
             <div className="field"><label>送信者（LINEユーザー）</label>
               <select name="user" defaultValue={user} style={{ width: "100%" }}>
                 {customers.map((c) => <option key={c.id} value={c.lineUserId ?? ""}>{c.storeName}{c.approved ? "" : "（審査中）"} — {c.address.slice(0, 8)}…</option>)}
@@ -40,8 +41,8 @@ export default async function Simulate({ searchParams }: { searchParams: Promise
             <p><button>送信</button></p>
             <div className="small muted">例: {EXAMPLES.map((e) => <code key={e} style={{ marginRight: 8 }}>{e}</code>)}</div>
             <div className="small muted" style={{ marginTop: 8 }}>「未登録の新しいユーザー」で送ると取引登録フォームへのリンクが届きます。複数店舗の取引先（なにわ炭火）は「梅田店に6本」のように店舗名で配送先を指定できます。</div>
-          </form>
-          <form action={simulatePaymentAction} className="card">
+          </ActionForm>
+          <ActionForm action={simulatePaymentAction} className="card">
             <b>入金をシミュレート（銀行からの入金通知として自動照合）</b>
             {target ? (
               <>
@@ -55,8 +56,8 @@ export default async function Simulate({ searchParams }: { searchParams: Promise
                 <p><button>入金を送る</button> <span className="small muted">金額を変えると一部入金・過入金として要確認になります</span></p>
               </>
             ) : <p className="small muted">このユーザーに入金待ちの注文はありません（注文して承認すると入金待ちになります）。</p>}
-          </form>
-          <form action={resetDemoAction}><button className="secondary">デモデータを初期化</button></form>
+          </ActionForm>
+          <ActionForm action={resetDemoAction}><button className="secondary">デモデータを初期化</button></ActionForm>
         </div>
         <div className="chat">
           {msgs.map((m) => m.flex ? (

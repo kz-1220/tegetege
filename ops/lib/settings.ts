@@ -9,10 +9,12 @@ export const DEFAULT_SETTINGS: Settings = {
   tastingItems: [{ product: "720", quantity: 1 }],
   termsUrl: "/terms",
   publicStoresShowAddress: false,
-  realisationRate: 0.5,
-  safetyStock: 120,
-  productionLeadMonths: 3,
-  minBatchBottles: 1000,
+  // 仕込み計画の前提は未確定のため0（管理画面 > 設定 で入力）
+  realisationRate: 0,
+  safetyStock: 0,
+  safetyRate: 0.2, // 確定需要の20%
+  productionLeadMonths: 0,
+  minBatchBottles: 0,
   takeBackMonths: 12,
   takeBackWarnDays: 60,
   forecastPublishedAt: null,
@@ -33,4 +35,6 @@ export const DEFAULT_SETTINGS: Settings = {
   issuerName: "TT株式会社",
   issuerAddress: "",
 };
+/** デモモード・テスト用の仕込み計画の仮の前提（本番には使わない） */
+export const DEMO_PRODUCTION_SETTINGS = { realisationRate: 0.5, safetyStock: 120, safetyRate: 0, productionLeadMonths: 3, minBatchBottles: 1000 } as const;
 export const AGE_NOTICE = "20歳未満の者の飲酒は法律で禁止されています";

@@ -4,6 +4,7 @@ import { addMonthsDate, consumeBatches, planProduction } from "./production";
 import { stockLevels } from "./stock";
 import { EQ720 } from "./types";
 import { todayJST } from "./dates";
+import { intIn, notPast, notFuture, requireDate } from "./check";
 import { notifyAdmin } from "./orders";
 
 export async function currentPlan(store: Store, today = todayJST()) {
@@ -21,12 +22,17 @@ async function nextBatchNo(store: Store, today: string) {
   return `B-${y}-${String(n).padStart(2, "0")}`;
 }
 
-export async function createBatch(store: Store, plannedDate: string, bottles: number, note = "") {
+/** 仕込みを追加。完成予定日を指定し、仕込み予定日 = 完成予定日 − リードタイム */
+export async function createBatch(store: Store, completionDate: string, bottles: number, note = "") {
   const s = await store.getSettings();
+  requireDate(completionDate, "完成予定日"); notPast(completionDate, todayJST(), "完成予定日");
+  intIn(bottles, 1, 1_000_000, "数量");
+  const plannedDate = addMonthsDate(completionDate, -s.productionLeadMonths);
+  if (!(bottles > 0)) throw new Error("数量を入力してください");
   if (bottles < s.minBatchBottles) throw new Error(`最小ロットは ${s.minBatchBottles} 本です`);
   const b: Batch = {
     id: crypto.randomUUID(), batchNo: await nextBatchNo(store, todayJST()), plannedDate,
-    expectedCompletion: addMonthsDate(plannedDate, s.productionLeadMonths), bottles, status: "計画中",
+    expectedCompletion: completionDate, bottles, status: "計画中",
     completedOn: null, takeBackDeadline: null, remaining: 0, orderIssuedAt: null, kuraAcceptedAt: null, note,
   };
   await store.saveBatch(b);
@@ -46,9 +52,14 @@ export async function setBatchStatus(store: Store, id: string, status: BatchStat
   const s = await store.getSettings();
   const b = (await store.listBatches()).find((x) => x.id === id);
   if (!b) throw new Error("仕込みが見つかりません");
+  const order = ["計画中", "酒造へ発注済", "仕込み中", "完成・保管中", "引取完了"];
+  if (!order.includes(status)) throw new Error("状態を選んでください");
+  if (order.indexOf(status) < order.indexOf(b.status)) throw new Error(`「${b.status}」から「${status}」には戻せません（残量や引取期限が合わなくなるため）`);
+  if (status === b.status) return;
   let next: Batch = { ...b, status };
   if (status === "完成・保管中" && b.status !== "完成・保管中") {
     const done = date || todayJST();
+    requireDate(done, "完成日"); notFuture(done, todayJST(), "完成日");
     next = { ...next, completedOn: done, takeBackDeadline: addMonthsDate(done, s.takeBackMonths), remaining: b.bottles };
   }
   await store.saveBatch(next);

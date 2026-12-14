@@ -1,22 +1,22 @@
+import { ActionForm } from "../../action-form";
 import { getStore } from "@/lib/store";
 import { saveSettingsAction } from "../../actions";
 import { ErrorBox } from "../../ui";
 import { PROVIDERS } from "@/lib/payments/provider";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
-  const { saved, error } = await searchParams;
+  const { error } = await searchParams;
   const s = await getStore().getSettings();
   const N = ({ name, label, v, unit }: { name: string; label: string; v: number; unit: string }) => (
-    <label>{label}<span style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="number" name={name} defaultValue={v} style={{ width: 120 }} />{unit}</span></label>
+    <label>{label}<span style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="number" name={name} defaultValue={v} required min={0} step="any" style={{ width: 120 }} />{unit}</span></label>
   );
   return (
     <>
       <h1>設定</h1>
       <ErrorBox error={error} />
-      {saved && <div className="notice">保存しました。</div>}
-      <form action={saveSettingsAction}>
+      <ActionForm action={saveSettingsAction}>
         <div className="card" style={{ borderColor: s.salesEnabled ? "var(--green)" : "var(--red)" }}>
-          <h2 style={{ marginTop: 0 }}>販売受付（sales_enabled）</h2>
+          <h2 style={{ marginTop: 0 }}>販売受付</h2>
           <label style={{ display: "flex", gap: 8, alignItems: "center", color: "var(--ink)", fontSize: 14 }}>
             <input type="checkbox" name="salesEnabled" defaultChecked={s.salesEnabled} /> LINEからの注文受付を有効にする
           </label>
@@ -77,14 +77,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <N name="tasting720" label="試飲 720ml" v={s.tastingItems.find((i) => i.product === "720")?.quantity ?? 0} unit="本" />
               <N name="tasting1800" label="試飲 1,800ml" v={s.tastingItems.find((i) => i.product === "1800")?.quantity ?? 0} unit="本" />
             </div>
-            <label className="check"><input type="checkbox" name="publicStoresShowAddress" defaultChecked={s.publicStoresShowAddress} /> 取扱店の公開APIに住所（番地まで）を含める</label>
             <label>取引条件ページURL<input name="termsUrl" defaultValue={s.termsUrl} style={{ width: "100%" }} /></label>
           </div>
           <div className="card">
             <h2 style={{ marginTop: 0 }}>仕込み計画</h2>
             <div className="grid cols-2">
               <N name="realisationRatePct" label="月間予定の実現率" v={Math.round(s.realisationRate * 100)} unit="%" />
-              <N name="safetyStock" label="安全在庫（720ml換算）" v={s.safetyStock} unit="本" />
+              <N name="safetyRatePct" label="安全在庫（確定需要に上乗せ）" v={Math.round(s.safetyRate * 100)} unit="%" />
+              <N name="safetyStock" label="安全在庫の固定分（720ml換算）" v={s.safetyStock} unit="本" />
               <N name="productionLeadMonths" label="仕込みリードタイム" v={s.productionLeadMonths} unit="か月" />
               <N name="minBatchBottles" label="最小ロット" v={s.minBatchBottles} unit="本" />
               <N name="takeBackMonths" label="引取期限（完成から）" v={s.takeBackMonths} unit="か月" />
@@ -93,7 +93,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </div>
         </div>
         <button>設定を保存</button>
-      </form>
+      </ActionForm>
     </>
   );
 }

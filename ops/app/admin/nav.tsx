@@ -1,0 +1,28 @@
+"use client";
+import { usePathname } from "next/navigation";
+
+const ITEMS: { href: string; label: string; match: (p: string) => boolean }[] = [
+  { href: "/admin", label: "注文一覧", match: (p) => p === "/admin" || (p.startsWith("/admin/orders/") && p !== "/admin/orders/new") },
+  { href: "/admin/orders/new", label: "注文を入力", match: (p) => p === "/admin/orders/new" },
+  { href: "/admin/schedule", label: "配送スケジュール", match: (p) => p.startsWith("/admin/schedule") },
+  { href: "/admin/payments", label: "入金・消込", match: (p) => p.startsWith("/admin/payments") },
+  { href: "/admin/customers", label: "取引先", match: (p) => p.startsWith("/admin/customers") },
+  { href: "/admin/production", label: "仕込み計画", match: (p) => p.startsWith("/admin/production") },
+  { href: "/admin/stock", label: "TT在庫", match: (p) => p.startsWith("/admin/stock") },
+  { href: "/admin/summary", label: "月次集計・予測", match: (p) => p.startsWith("/admin/summary") },
+  { href: "/admin/settings", label: "設定", match: (p) => p.startsWith("/admin/settings") },
+];
+
+/** サイドメニュー（今いる画面の項目を強調） */
+export function AdminNav({ demo }: { demo: boolean }) {
+  const path = usePathname() ?? "";
+  return (
+    <nav>
+      {ITEMS.map((i) => (
+        <a key={i.href} href={i.href} className={i.match(path) ? "on" : undefined} aria-current={i.match(path) ? "page" : undefined}>{i.label}</a>
+      ))}
+      <a href="/kura">酒造ポータル</a>
+      {demo && <a href="/dev/simulate">LINEシミュレーター</a>}
+    </nav>
+  );
+}

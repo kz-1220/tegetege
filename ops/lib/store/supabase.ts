@@ -23,6 +23,8 @@ function check<T>(r: { data: T; error: { message: string } | null }): T {
 const toShop = (r: Row): Shop => ({
   id: r.id, name: r.name, postalCode: r.postal_code, prefecture: r.prefecture, address: r.address, phone: r.phone,
   isDelivery: r.is_delivery, listingConsent: r.listing_consent, listed: r.listed,
+  displayName: r.display_name ?? "", category: r.category ?? "", photoUrl: r.photo_url ?? null,
+  instagramUrl: r.instagram_url ?? "", mapUrl: r.map_url ?? "",
 });
 const toCustomer = (r: Row): Customer => ({
   companyKana: r.company_kana ?? "", representative: r.representative ?? "", contactEmail: r.contact_email ?? "",
@@ -101,6 +103,8 @@ export class SupabaseStore implements Store {
     if (c.shops.length) check(await this.db.from("shops").upsert(c.shops.map((s) => ({
       id: s.id, customer_id: c.id, name: s.name, postal_code: s.postalCode, prefecture: s.prefecture, address: s.address,
       phone: s.phone, is_delivery: s.isDelivery, listing_consent: s.listingConsent, listed: s.listed,
+      display_name: s.displayName, category: s.category, photo_url: s.photoUrl,
+      instagram_url: s.instagramUrl, map_url: s.mapUrl,
     }))));
     const ids = c.shops.map((s) => s.id);
     const del = this.db.from("shops").delete().eq("customer_id", c.id);
