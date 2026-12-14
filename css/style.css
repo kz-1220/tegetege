@@ -110,9 +110,7 @@ p.t{font-size:14px;line-height:2;color:var(--k2)}
 .pf a.on{background:var(--y);color:var(--k);font-weight:700;box-shadow:0 2px 0 var(--k)}
 .pf a.on:after{content:" →"}
 .pf a.on small{font-size:8px;margin-left:3px;font-weight:400}
-.pf a.sel{background:var(--k);color:var(--y);box-shadow:none}
-.pf a.sel:after{content:" ↓"}
-.st-panel{grid-column:1/-1;display:grid;gap:12px;margin-top:10px}
+.st-list{display:grid;gap:14px;margin-top:16px}
 .st-card{background:#fff;border:1.5px solid var(--k);border-radius:14px;overflow:hidden;text-align:left}
 .st-im{aspect-ratio:16/6.4;background:#2a2622 center/cover no-repeat}
 .st-bd{padding:14px 16px 16px}
@@ -126,7 +124,7 @@ p.t{font-size:14px;line-height:2;color:var(--k2)}
 .st-btns a svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
 .st-btns .st-ig{background:var(--y);border-color:var(--y)}
 .st-btns .st-map{background:#fff}
-@media(min-width:768px){.st-panel{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}.st-nm b{font-size:15px}.st-btns{grid-template-columns:1fr;gap:8px}.st-btns a{padding:9px 6px;font-size:12.5px}}
+@media(min-width:768px){.st-list{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}}
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:10.5px;color:var(--k2);margin-top:10px}
 .legend b{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px}
 

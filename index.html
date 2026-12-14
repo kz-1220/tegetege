@@ -145,7 +145,7 @@
 <div class="reg"><h3>四国</h3><div class="pf"><span>徳島<small>準備中</small></span><span>香川<small>準備中</small></span><span>愛媛<small>準備中</small></span><span>高知<small>準備中</small></span></div></div>
 <div class="reg"><h3>九州・沖縄</h3><div class="pf"><span>福岡<small>準備中</small></span><span>佐賀<small>準備中</small></span><span>長崎<small>準備中</small></span><span>熊本<small>準備中</small></span><span>大分<small>準備中</small></span><span>宮崎<small>準備中</small></span><span>鹿児島<small>準備中</small></span><span>沖縄<small>準備中</small></span></div></div>
     </div>
-    <div class="legend"><span id="lg-on" hidden><b style="background:var(--y)"></b> 飲めるお店あり（押すと表示）</span><span><b style="background:#E7E1D4"></b> 準備中</span></div>
+    <div class="legend"><span id="lg-on" hidden><b style="background:var(--y)"></b> 飲めるお店あり（押すと一覧へ）</span><span><b style="background:#E7E1D4"></b> 準備中</span></div>
   </div>
 </section>
 
@@ -225,37 +225,16 @@
 /* 飲めるお店: 受発注システムの公開APIから、公式サイト掲載ONの店を取得して都道府県ごとに表示 */
 (function(){
   var sec=document.getElementById('where');if(!sec||!window.fetch)return;
-  var api=sec.getAttribute('data-api');try{var q=new URLSearchParams(location.search).get('stores_api');if(q)api=q}catch(e){}
-  var FALLBACK='images/drink-corn.jpg';
+  var api=sec.getAttribute('data-api');
   function short(p){return p==='北海道'?p:p.replace(/[都府県]$/,'')}
   function el(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
-  function safe(u){return typeof u==='string'&&/^https:\/\//.test(u)?u:null}
-  var IG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1" fill="currentColor" stroke="none"/></svg>';
-  var PIN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>';
-  function card(s){
-    var c=el('div','st-card'),im=el('div','st-im');
-    im.style.backgroundImage='url("'+(safe(s.photoUrl)||FALLBACK).replace(/"/g,'%22')+'")';
-    var bd=el('div','st-bd'),nm=el('div','st-nm');nm.appendChild(el('b',null,s.name));if(s.category)nm.appendChild(el('span','st-kd',s.category));
-    bd.appendChild(nm);bd.appendChild(el('p','st-ad',(s.city&&s.address.indexOf(s.city)!==0?s.city:'')+s.address));
-    var bt=el('div','st-btns'),ig=safe(s.instagramUrl),mp=safe(s.mapUrl);
-    if(ig){var a=el('a','st-ig');a.href=ig;a.target='_blank';a.rel='noopener noreferrer';a.innerHTML=IG;a.appendChild(document.createTextNode('Instagram'));bt.appendChild(a)}
-    if(mp){var m=el('a','st-map');m.href=mp;m.target='_blank';m.rel='noopener noreferrer';m.innerHTML=PIN;m.appendChild(document.createTextNode('地図で見る'));bt.appendChild(m)}
-    if(!ig)bt.classList.add('one');bd.appendChild(bt);c.appendChild(im);c.appendChild(bd);return c;
-  }
   fetch(api,{mode:'cors'}).then(function(r){return r.ok?r.json():null}).then(function(d){
     if(!d||!d.stores||!d.stores.length)return;
     var by={};d.stores.forEach(function(s){var k=short(s.prefecture||'');(by[k]=by[k]||[]).push(s)});
-    var panel=null,cur=null;
     Array.prototype.forEach.call(sec.querySelectorAll('.pf span'),function(sp){
       var name=sp.firstChild&&sp.firstChild.nodeType===3?sp.firstChild.nodeValue.trim():'';var list=by[name];if(!list)return;
-      var a=el('a','on',name);a.href='#where';a.setAttribute('role','button');a.setAttribute('aria-expanded','false');
+      var a=el('a','on',name);a.href='/stores?pref='+encodeURIComponent(name);
       a.appendChild(el('small',null,list.length+'店'));sp.parentNode.replaceChild(a,sp);
-      a.addEventListener('click',function(ev){ev.preventDefault();
-        if(panel){panel.remove();if(cur)cur.setAttribute('aria-expanded','false');cur.classList.remove('sel')}
-        if(cur===a){panel=cur=null;return}
-        panel=el('div','st-panel');list.forEach(function(s){panel.appendChild(card(s))});
-        a.closest('.reg').appendChild(panel);a.classList.add('sel');a.setAttribute('aria-expanded','true');cur=a;
-      });
     });
     var lg=document.getElementById('lg-on');if(lg)lg.hidden=false;
   }).catch(function(){});
