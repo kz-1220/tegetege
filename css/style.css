@@ -357,3 +357,11 @@ section.wv{scroll-margin-top:28px}
   .fvd .lf{left:288px;right:auto;top:255px;height:120px;transform:rotate(12deg)}
 }
 @media(min-width:960px) and (max-width:1279px){.fvd .k.pc:nth-of-type(2),.fvd .k.pc:nth-of-type(4){display:none}}
+/* 見出し下の区切り線ととうもろこしの粒（どの見出しでも同じ大きさ） */
+h2.hi{position:relative;width:fit-content;max-width:100%;padding-bottom:12px;margin-bottom:22px;--ln:#2A2622}
+.biz h2.hi{--ln:#CFC7B8}
+h2.hi.ctr{margin-left:auto;margin-right:auto}
+h2.hi::before{content:"";position:absolute;left:0;right:0;bottom:0;height:1.6px;border-radius:2px;
+  background:linear-gradient(to right,var(--ln) calc(50% - 17px),transparent calc(50% - 17px),transparent calc(50% + 17px),var(--ln) calc(50% + 17px))}
+h2.hi::after{content:"";position:absolute;left:50%;bottom:-9px;width:16px;height:19px;margin-left:-8px;
+  background:url("../svg/kernel.svg") center/contain no-repeat}
