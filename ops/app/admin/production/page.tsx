@@ -2,7 +2,7 @@ import { getStore } from "@/lib/store";
 import { BATCH_STATUSES } from "@/lib/types";
 import { formatJa, todayJST } from "@/lib/dates";
 import { currentPlan } from "@/lib/production-service";
-import { forecastFromPlan, takeBackWarnings } from "@/lib/production";
+import { addMonthsDate, forecastFromPlan, takeBackWarnings } from "@/lib/production";
 import { ErrorBox, Sample } from "../../ui";
 import { createBatchAction, issueProductionOrderAction, setBatchStatusAction, publishForecastAction } from "../../actions";
 
@@ -46,10 +46,10 @@ export default async function Production({ searchParams }: { searchParams: Promi
             <td className="num" style={{ color: r.shortfall ? "var(--red)" : undefined }}>{r.shortfall ? n(r.shortfall) : "—"}</td>
             <td>{r.recommendation ? (
               <form action={createBatchAction} className="inline">
-                <input type="hidden" name="plannedDate" value={r.recommendation.urgent ? today : r.recommendation.startBy} />
+                <input type="hidden" name="completionDate" value={`${r.month}-01`} />
                 <input type="hidden" name="note" value={`${r.month}の不足に対する推奨`} />
                 <input type="number" name="bottles" defaultValue={r.recommendation.bottles} min={s.minBatchBottles} style={{ width: 90 }} />
-                <span className="small">{r.recommendation.urgent ? <b style={{ color: "var(--red)" }}>至急</b> : `${formatJa(r.recommendation.startBy)}開始`}</span>
+                <span className="small">{r.month}初めに完成 {r.recommendation.urgent ? <b style={{ color: "var(--red)" }}>（仕込み開始が間に合わない）</b> : `（${formatJa(r.recommendation.startBy)}までに仕込み開始）`}</span>
                 <button className="secondary">計画に追加</button>
               </form>
             ) : "—"}</td>
@@ -59,11 +59,11 @@ export default async function Production({ searchParams }: { searchParams: Promi
 
       <h2>仕込み（バッチ）</h2>
       <div className="table-wrap"><table>
-        <thead><tr><th>番号</th><th>仕込み予定</th><th>完成（予定）</th><th className="num">数量</th><th className="num">残量</th><th>引取期限</th><th>状態</th><th>酒造</th><th>操作</th></tr></thead>
-        <tbody>{batches.sort((a, b) => a.plannedDate.localeCompare(b.plannedDate)).map((b) => (
+        <thead><tr><th>番号</th><th>完成（予定）</th><th>仕込み予定</th><th className="num">数量</th><th className="num">残量</th><th>引取期限</th><th>状態</th><th>酒造</th><th>操作</th></tr></thead>
+        <tbody>{batches.sort((a, b) => (a.completedOn ?? a.expectedCompletion).localeCompare(b.completedOn ?? b.expectedCompletion)).map((b) => (
           <tr key={b.id}>
-            <td>{b.batchNo} <Sample on={b.sample} /></td><td>{formatJa(b.plannedDate)}</td>
-            <td>{formatJa(b.completedOn ?? b.expectedCompletion)}{!b.completedOn && <span className="small muted">（予定）</span>}</td>
+            <td>{b.batchNo} <Sample on={b.sample} /></td>
+            <td>{formatJa(b.completedOn ?? b.expectedCompletion)}{!b.completedOn && <span className="small muted">（予定）</span>}</td><td>{formatJa(b.plannedDate)}</td>
             <td className="num">{n(b.bottles)}<div className="small muted">{n(b.bottles * 0.72)}L</div></td><td className="num">{b.status === "完成・保管中" || b.status === "引取完了" ? n(b.remaining) : "—"}</td>
             <td>{formatJa(b.takeBackDeadline)}</td><td><span className="badge">{b.status}</span></td>
             <td className="small">{b.orderIssuedAt ? (b.kuraAcceptedAt ? `受諾 ${formatJa(b.kuraAcceptedAt.slice(0, 10))}` : "受諾待ち") : "—"}</td>
@@ -85,7 +85,8 @@ export default async function Production({ searchParams }: { searchParams: Promi
       </table></div>
       <form action={createBatchAction} className="inline card" style={{ marginTop: 12 }}>
         <b>仕込みを手動で追加</b>
-        <label>仕込み予定日<input type="date" name="plannedDate" defaultValue={today} required /></label>
+        <label>完成予定日<input type="date" name="completionDate" defaultValue={addMonthsDate(today, s.productionLeadMonths)} required /></label>
+        <span className="small muted">仕込み予定日は完成予定日の{s.productionLeadMonths}か月前で自動計算</span>
         <label>数量（720ml換算）<input type="number" name="bottles" defaultValue={s.minBatchBottles || ""} min={Math.max(1, s.minBatchBottles)} required style={{ width: 100 }} /></label>
         <input name="note" placeholder="メモ" /><button className="secondary">追加</button>
       </form>

@@ -318,7 +318,7 @@ import type { BatchStatus } from "@/lib/types";
 
 export async function createBatchAction(f: FormData) {
   await requireRole("admin");
-  await run("/admin/production", () => prod.createBatch(getStore(), str(f, "plannedDate"), num(f, "bottles"), str(f, "note")));
+  await run("/admin/production", () => prod.createBatch(getStore(), str(f, "completionDate"), num(f, "bottles"), str(f, "note")));
 }
 export async function issueProductionOrderAction(f: FormData) {
   await requireRole("admin");

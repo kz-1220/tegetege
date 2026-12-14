@@ -21,13 +21,16 @@ async function nextBatchNo(store: Store, today: string) {
   return `B-${y}-${String(n).padStart(2, "0")}`;
 }
 
-export async function createBatch(store: Store, plannedDate: string, bottles: number, note = "") {
+/** 仕込みを追加。完成予定日を指定し、仕込み予定日 = 完成予定日 − リードタイム */
+export async function createBatch(store: Store, completionDate: string, bottles: number, note = "") {
   const s = await store.getSettings();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(completionDate)) throw new Error("完成予定日を入力してください");
+  const plannedDate = addMonthsDate(completionDate, -s.productionLeadMonths);
   if (!(bottles > 0)) throw new Error("数量を入力してください");
   if (bottles < s.minBatchBottles) throw new Error(`最小ロットは ${s.minBatchBottles} 本です`);
   const b: Batch = {
     id: crypto.randomUUID(), batchNo: await nextBatchNo(store, todayJST()), plannedDate,
-    expectedCompletion: addMonthsDate(plannedDate, s.productionLeadMonths), bottles, status: "計画中",
+    expectedCompletion: completionDate, bottles, status: "計画中",
     completedOn: null, takeBackDeadline: null, remaining: 0, orderIssuedAt: null, kuraAcceptedAt: null, note,
   };
   await store.saveBatch(b);
