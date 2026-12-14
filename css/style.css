@@ -343,3 +343,17 @@ section.wv{scroll-margin-top:28px}
   background-size:100% 100%,800px 800px;background-repeat:no-repeat,repeat;background-position:0 0,0 calc(var(--ty,0px)*-1)}
 @media (max-width:959px){.hero .ph picture{display:block;width:100%}.hero .ph img{margin:0 auto}}
 @media (min-width:960px){.pick .nm{min-height:2.9em;align-items:flex-start}}
+
+/* FV：とうもろこしの粒・葉・泡 */
+.hero .inner{position:relative}
+.fvd{position:absolute;inset:0;pointer-events:none}
+.fvd img{position:absolute;display:block}
+.fvd .b{z-index:3;opacity:.95}
+.fvd .k{z-index:3;filter:drop-shadow(0 6px 8px rgba(140,85,0,.22))}
+.fvd .lf{left:31.5%;top:282px;height:460px;z-index:2;transform:rotate(16deg);transform-origin:12% 96%;filter:drop-shadow(0 8px 12px rgba(80,70,0,.15))}
+.fvd .sp{display:none}
+@media(max-width:959px){
+  .fvd .pc{display:none}.fvd .sp{display:block}
+  .fvd .lf{left:auto;right:-6px;top:170px;height:170px;transform:rotate(20deg)}
+}
+@media(min-width:960px) and (max-width:1279px){.fvd .k.pc:nth-of-type(2),.fvd .k.pc:nth-of-type(4){display:none}}
