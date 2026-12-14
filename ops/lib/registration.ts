@@ -21,12 +21,12 @@ export interface RegistrationValue {
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const toKatakana = (s: string) => s.normalize("NFKC").replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60)).trim();
+export const toKatakana = (s: string) => s.normalize("NFKC").replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60)).trim();
 const KANA = /^[ァ-ヶー・ 　()（）]+$/;
 export function normalizeInvoiceNo(s: string): string {
   return s.normalize("NFKC").replace(/[\s\-‐－]/g, "").toUpperCase();
 }
-const phoneOk = (s: string) => /^[0-9\-]{10,13}$/.test(s.normalize("NFKC").replace(/[()（）\s]/g, ""));
+export const phoneOk = (s: string) => /^[0-9\-]{10,13}$/.test(s.normalize("NFKC").replace(/[()（）\s]/g, ""));
 
 /** 取引登録フォームの検証 */
 export function validateRegistration(i: RegistrationInput): { ok: true; value: RegistrationValue } | { ok: false; errors: string[] } {

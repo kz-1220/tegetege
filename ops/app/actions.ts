@@ -11,6 +11,17 @@ import { todayJST } from "@/lib/dates";
 import { normalizeInvoiceNo } from "@/lib/registration";
 import { EQ720 } from "@/lib/types";
 import * as prodSvc from "@/lib/production-service";
+import { readItems, toShops, validateAdminCustomer, validateShopRows, type ShopRow } from "@/lib/admin-ops";
+import { syncLegacy } from "@/lib/shops";
+
+function readShopRows(f: FormData): ShopRow[] {
+  const n = Math.min(50, num(f, "shopCount"));
+  return Array.from({ length: n }, (_, i) => ({
+    id: str(f, `shop${i}.id`), name: str(f, `shop${i}.name`), postalCode: str(f, `shop${i}.postalCode`), prefecture: str(f, `shop${i}.prefecture`),
+    address: str(f, `shop${i}.address`), phone: str(f, `shop${i}.phone`), isDelivery: f.get(`shop${i}.isDelivery`) === "on",
+    listingConsent: f.get(`shop${i}.listingConsent`) === "on", remove: f.get(`shop${i}.remove`) === "on",
+  }));
+}
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const num = (f: FormData, k: string) => Number(str(f, k) || 0);
@@ -70,13 +81,51 @@ export async function saveCustomerAction(f: FormData) {
       .map((p) => ({ product: p, quantity: num(f, `u${p}`) })).filter((i) => i.quantity > 0);
     const inv = normalizeInvoiceNo(str(f, "invoiceRegNo"));
     if (inv && !/^T\d{13}$/.test(inv)) throw new Error("登録番号は T＋13桁です");
-    await store.saveCustomer({
+    const rows = readShopRows(f);
+    const { shops, errors } = validateShopRows(rows);
+    if (errors.length) throw new Error(errors.join(" ／ "));
+    const removed = rows.filter((r) => r.remove && r.id).map((r) => r.id);
+    if (removed.length && (await store.listOrders()).some((o) => o.shopId && removed.includes(o.shopId)))
+      throw new Error("注文のある店舗は削除できません（配送先のチェックを外してください）");
+    await store.saveCustomer(syncLegacy({
       ...c, storeName: str(f, "storeName"), companyKana: str(f, "companyKana"), representative: str(f, "representative"),
       contactName: str(f, "contactName"), phone: str(f, "phone"), contactEmail: str(f, "contactEmail"),
       billingEmail: str(f, "billingEmail"), invoiceRegNo: inv, kanaName: str(f, "kanaName"),
       virtualAccount: str(f, "virtualAccount") || null, monthlyVolume: num(f, "monthlyVolume"), note: str(f, "note"), usualItems: usual,
-    });
+      shops: toShops(shops, c.shops),
+    }));
   });
+}
+
+export async function createCustomerAction(f: FormData) {
+  await requireRole("admin");
+  const store = getStore();
+  const v = validateAdminCustomer({
+    companyName: str(f, "companyName"), companyKana: str(f, "companyKana"), representative: str(f, "representative"),
+    contactName: str(f, "contactName"), contactPhone: str(f, "contactPhone"), contactEmail: str(f, "contactEmail"),
+    billingEmail: str(f, "billingEmail"), invoiceRegNo: str(f, "invoiceRegNo"), transferKana: str(f, "transferKana"),
+    monthlyVolume: str(f, "monthlyVolume"), note: str(f, "note"), shops: readShopRows(f), confirmed: f.get("confirmed") === "on",
+  });
+  if (!v.ok) back("/admin/customers/new", new Error(v.errors.join(" ／ ")));
+  const c = { ...v.customer, tastingEnabled: f.get("tasting") === "on" };
+  await run(`/admin/customers?created=${c.id}`, async () => {
+    await store.saveCustomer(c);
+    if (f.get("approveNow") === "on") await svc.approveCustomer(store, c.id);
+  });
+}
+
+export async function createAdminOrderAction(f: FormData) {
+  await requireRole("admin");
+  const customerId = str(f, "customerId");
+  let id = "";
+  try {
+    const o = await svc.createOrderByAdmin(getStore(), {
+      customerId, shopId: str(f, "shopId"), items: readItems(num(f, "q720"), num(f, "q1800")),
+      desiredDate: str(f, "desiredDate") || null, adminNote: str(f, "adminNote"), mode: str(f, "mode") === "ask" ? "ask" : "confirm",
+    });
+    id = o.id;
+  } catch (e) { back(`/admin/orders/new?customer=${customerId}`, e); }
+  back(`/admin/orders/${id}`);
 }
 
 export async function addReceiptAction(f: FormData) {

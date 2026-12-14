@@ -2,10 +2,12 @@ import { getStore } from "@/lib/store";
 import { fullAddress } from "@/lib/shops";
 import { formatJa } from "@/lib/dates";
 import { Sample, ErrorBox, itemsText } from "../../ui";
+import { linkCode } from "@/lib/admin-ops";
+import { ShopRows } from "../shop-rows";
 import { approveCustomerAction, saveCustomerAction, toggleTastingAction, toggleListedAction } from "../../actions";
 
-export default async function Customers({ searchParams }: { searchParams: Promise<{ error?: string; edit?: string }> }) {
-  const { error, edit } = await searchParams;
+export default async function Customers({ searchParams }: { searchParams: Promise<{ error?: string; edit?: string; created?: string }> }) {
+  const { error, edit, created } = await searchParams;
   const store = getStore();
   const [customers, s] = await Promise.all([store.listCustomers(), store.getSettings()]);
   const pending = customers.filter((c) => !c.approved);
@@ -16,8 +18,14 @@ export default async function Customers({ searchParams }: { searchParams: Promis
   );
   return (
     <>
-      <h1>取引先</h1>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <h1>取引先</h1>
+        <span><a className="btn" href="/admin/customers/new">＋ 取引先を登録</a> <a className="btn secondary" href="/admin/orders/new">＋ 注文を入力</a></span>
+      </div>
       <ErrorBox error={error} />
+      {created && (() => { const c = customers.find((x) => x.id === created); return c ? (
+        <div className="notice">「{c.storeName}」を登録しました{c.approved ? "（取引承認済み）" : ""}。お客様にLINE公式アカウントを友だち追加してもらい、トークで <b>連携 {linkCode(c.id)}</b> と送ってもらうとLINEが紐づきます。</div>
+      ) : null; })()}
       {pending.length > 0 && <div className="notice">審査中の取引登録が {pending.length} 件あります。承認すると取引開始のLINEが届き、{s.tastingEnabled ? "試飲用ボトルが自動手配されます。" : "（試飲ボトル送付は設定でオフ）"}</div>}
       {editing && (
         <form action={saveCustomerAction} className="card">
@@ -36,6 +44,8 @@ export default async function Customers({ searchParams }: { searchParams: Promis
             <label>いつもの 1,800ml（本）<input type="number" name="u1800" min={0} defaultValue={q("1800")} style={{ width: 90 }} /></label>
           </div>
           <div className="field"><label>メモ<textarea name="note" rows={2} defaultValue={editing.note} /></label></div>
+          <h3>店舗</h3>
+          <ShopRows shops={editing.shops} />
           <button>保存</button> <a className="btn secondary" href="/admin/customers">閉じる</a>
         </form>
       )}
@@ -44,7 +54,8 @@ export default async function Customers({ searchParams }: { searchParams: Promis
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
             <div>
               <b style={{ fontSize: 16 }}>{c.storeName}</b> <Sample on={c.sample} />{" "}
-              {c.approved ? <span className="badge b-入金確認済">取引承認済</span> : <span className="badge b-承認待ち">審査中</span>}
+              {c.approved ? <span className="badge b-入金確認済">取引承認済</span> : <span className="badge b-承認待ち">審査中</span>}{" "}
+              {c.lineUserId ? <span className="badge">LINE連携済</span> : <span className="badge b-要確認">LINE未連携（連携コード: 連携 {linkCode(c.id)}）</span>}
               <div className="small muted">{c.companyKana} ／ 代表 {c.representative} ／ 担当 {c.contactName}（{c.phone}・{c.contactEmail}）</div>
               <div className="small">請求書: {c.billingEmail || "—"} ／ 登録番号: {c.invoiceRegNo || "なし"} ／ 振込名義: {c.kanaName}{c.virtualAccount && ` ／ 口座 ${c.virtualAccount}`}</div>
               <div className="small">月間予定 {c.monthlyVolume}本 ／ いつもの: {c.usualItems.length ? itemsText(c.usualItems) : "—"} ／
@@ -59,6 +70,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
                   試飲ボトル: {c.tastingOrderId ? "送付済" : c.tastingEnabled ? "送る" : "送らない"}
                 </button></form>
               <a className="btn secondary" href={`/admin/customers?edit=${c.id}`}>編集</a>
+              {c.approved && <a className="btn secondary" href={`/admin/orders/new?customer=${c.id}`}>注文を入力</a>}
             </div>
           </div>
           <div className="table-wrap" style={{ marginTop: 8 }}>
@@ -79,7 +91,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
           </div>
         </div>
       ))}
-      <p className="small muted">新規の取引先は、LINEで話しかけると届く登録フォーム（/register）から申請されます。LP掲載中の店舗は <a href="/api/public/stores">/api/public/stores</a> で公開されます。</p>
+      <p className="small muted">新規の取引先は、LINEで話しかけると届く登録フォーム（/register）から申請されるほか、「取引先を登録」から管理画面で直接登録できます。LINE未連携の取引先は、トークで「連携 ＋コード」を送ってもらうと紐づきます。LP掲載中の店舗は <a href="/api/public/stores">/api/public/stores</a> で公開されます。</p>
     </>
   );
 }

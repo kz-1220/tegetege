@@ -17,6 +17,7 @@ import { push, reply, type LineMessage } from "./line";
 import { AGE_NOTICE } from "./settings";
 import { providerOf } from "./payments/provider";
 import { invoiceUrl } from "./invoice";
+import { linkLineUser, parseLinkMessage } from "./admin-ops";
 
 const text = (t: string): LineMessage => ({ type: "text", text: t });
 const now = () => new Date().toISOString();
@@ -118,6 +119,16 @@ export async function handleText(store: Store, lineUserId: string, body: string,
   const customer = await store.getCustomerByLine(lineUserId);
   const trimmed = body.trim();
 
+  const code = parseLinkMessage(trimmed);
+  if (code && !customer) {
+    const linked = await linkLineUser(store, lineUserId, code);
+    if (linked) {
+      await notifyAdmin(store, `LINE連携: ${linked.storeName}`);
+      return reply(store, lineUserId, replyToken, [text(`${linked.storeName} 様のLINE連携が完了しました。` +
+        (linked.approved ? (s.salesEnabled ? "ご注文はこちらのLINEに「720を6本、来週金曜までに」のようにお送りください。" : "ご注文の受付は2027年4月開始予定です。開始時にお知らせします。") : "お取引登録の確認が済みましたらお知らせします。") + "\n" + AGE_NOTICE)]);
+    }
+    return reply(store, lineUserId, replyToken, [text("連携コードが見つかりませんでした。コードをご確認のうえ「連携 ABC123」の形でもう一度お送りください。")]);
+  }
   if (!customer || !customer.isBusiness || !customer.isAdultConfirmed)
     return reply(store, lineUserId, replyToken, [registrationLinkFlex(REGISTRATION_PROMPT, registerUrl(lineUserId))]);
   if (!customer.approved)
@@ -395,4 +406,43 @@ export async function createTastingOrder(store: Store, c: Customer, s: Settings)
   await store.saveOrder(o);
   if (route === "KURA") await ensureInstruction(store, o, c);
   return o;
+}
+
+/**
+ * 管理画面からの注文入力（電話・FAX・対面で受けた注文）。
+ * mode=confirm: その場で確定して請求（入金待ち／TT在庫不足なら要確認）。LINE連携済みなら請求内容をLINEでも送る。
+ * mode=ask: 「承認待ち」で作り、LINEで注文書を送ってお客様に承認してもらう（LINE連携済みのみ）。
+ */
+export async function createOrderByAdmin(store: Store, p: {
+  customerId: string; shopId: string; items: OrderItem[]; desiredDate: string | null; adminNote: string; mode: "confirm" | "ask";
+}): Promise<Order> {
+  const s = await store.getSettings();
+  if (!s.salesEnabled) throw new Error("販売受付がオフです（設定 > LINEからの注文受付）。免許取得後にオンにしてください");
+  const c = await store.getCustomer(p.customerId);
+  if (!c) throw new Error("取引先が見つかりません");
+  if (!c.approved) throw new Error("取引承認前の取引先です。先に取引承認してください");
+  const shop = c.shops.find((x) => x.id === p.shopId) ?? deliveryShops(c)[0];
+  if (!shop) throw new Error("配送先の店舗が登録されていません");
+  if (!p.items.length) throw new Error("数量を入力してください");
+  if (p.mode === "ask" && !c.lineUserId) throw new Error("LINE未連携の取引先です。「その場で確定」を選んでください");
+  const today = todayJST();
+  const route = decideRoute(p.items, fullAddress(shop), s);
+  const order: Order = {
+    ...priced({
+      id: crypto.randomUUID(), orderNo: await store.nextOrderNo(today), kind: "通常", customerId: c.id, shopId: shop.id, items: p.items,
+      desiredDate: p.desiredDate, estimatedDate: null, route, routeOverridden: false, status: "承認待ち",
+      stockReserved: false, subtotal: 0, discount: 0, shippingFee: 0, tax: 0, total: 0, payRef: "",
+      paymentDeadline: null, paidAmount: 0, paidAt: null, reminderSentAt: null, stripePaymentIntentId: null,
+      sourceText: "（管理画面から入力）", parser: "manual", shipDate: null, trackingNo: null, adminNote: p.adminNote,
+      createdAt: now(), updatedAt: now(),
+    }, s, today),
+  };
+  await store.saveOrder(order);
+  if (p.mode === "ask") {
+    await push(store, c.lineUserId, [orderFlex(order, c, s, paymentSchedule(route, today, p.desiredDate, s).adjusted)]);
+    return order;
+  }
+  const r = await confirmOrder(store, order, c);
+  await push(store, c.lineUserId, [text(r.message)]);
+  return r.order;
 }

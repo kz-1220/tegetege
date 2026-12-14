@@ -10,6 +10,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="brand">TEGETEGE<small>TT株式会社 受発注管理</small></div>
         <nav>
           <a href="/admin">注文一覧</a>
+          <a href="/admin/orders/new">注文を入力</a>
           <a href="/admin/schedule">配送スケジュール</a>
           <a href="/admin/payments">入金・消込</a>
           <a href="/admin/customers">取引先</a>
