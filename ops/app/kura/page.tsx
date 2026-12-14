@@ -1,8 +1,9 @@
 import { requireRole } from "@/lib/auth";
+import { isDemoMode } from "@/lib/store";
 import { getStore } from "@/lib/store";
 import { PRODUCTS, type ProductCode } from "@/lib/types";
 import { formatJa, todayJST } from "@/lib/dates";
-import { kuraShipAction, kuraAcceptAction } from "../actions";
+import { kuraShipAction, kuraAcceptAction, logoutAction } from "../actions";
 import { kuraVisibleInstructions } from "@/lib/orders";
 import { ErrorBox, Sample } from "../ui";
 
@@ -10,7 +11,7 @@ export const metadata = { title: "酒造ポータル | TEGETEGE" };
 
 /** 酒造用: 6か月予測と出荷指示のみ。価格・売上・TT在庫は表示しない */
 export default async function Kura({ searchParams }: { searchParams: Promise<{ error?: string; tab?: string }> }) {
-  await requireRole("kura");
+  const as = await requireRole("kura");
   const { error, tab } = await searchParams;
   const store = getStore();
   const [instructions, forecast, batchesAll, settings] = await Promise.all([kuraVisibleInstructions(store), store.getForecast(), store.listBatches(), store.getSettings()]);
@@ -23,7 +24,10 @@ export default async function Kura({ searchParams }: { searchParams: Promise<{ e
   const t = tab ?? "open";
   return (
     <div className="kura">
-      <header><b>TEGETEGE</b> 出荷指示（酒造様用）</header>
+      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+        <span><b>TEGETEGE</b> 出荷指示（酒造様用）{as === "admin" && <span className="small">　※管理者として表示中</span>}</span>
+        {!isDemoMode() && as === "kura" && <form action={logoutAction}><input type="hidden" name="role" value="kura" /><button className="secondary" style={{ padding: "4px 10px" }}>ログアウト</button></form>}
+      </header>
       <section>
         <ErrorBox error={error} />
         <div className="filters" style={{ marginTop: 12 }}>

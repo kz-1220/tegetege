@@ -4,12 +4,12 @@ import { isDemoMode } from "./store";
 import { serviceClient } from "./store/supabase";
 
 export type Role = "admin" | "kura";
+/** 旧Cookie（1つのログインのみ）。読み取りだけ互換で残す */
 export const TOKEN_COOKIE = "ops_token";
+/** ロールごとのCookie。同じブラウザで管理者と酒造に同時ログインできる */
+export const roleCookie = (role: Role) => `ops_token_${role}`;
 
-/** 現在のロール。デモモードでは認証なしで全画面を閲覧できる */
-export async function currentRole(): Promise<Role | "demo" | null> {
-  if (isDemoMode()) return "demo";
-  const token = (await cookies()).get(TOKEN_COOKIE)?.value;
+async function roleOfToken(token: string | undefined): Promise<Role | null> {
   if (!token) return null;
   const db = serviceClient();
   const { data } = await db.auth.getUser(token);
@@ -18,8 +18,28 @@ export async function currentRole(): Promise<Role | "demo" | null> {
   return (p?.role as Role) ?? null;
 }
 
+/** ログイン中のロール（管理者・酒造の両方にログインしていることがある） */
+export async function currentRoles(): Promise<Role[]> {
+  const jar = await cookies();
+  const found = await Promise.all([
+    roleOfToken(jar.get(roleCookie("admin"))?.value),
+    roleOfToken(jar.get(roleCookie("kura"))?.value),
+    roleOfToken(jar.get(TOKEN_COOKIE)?.value),
+  ]);
+  return (["admin", "kura"] as Role[]).filter((r) => found.includes(r));
+}
+
+/** 現在のロール（管理者を優先）。デモモードでは認証なしで全画面を閲覧できる */
+export async function currentRole(): Promise<Role | "demo" | null> {
+  if (isDemoMode()) return "demo";
+  return (await currentRoles())[0] ?? null;
+}
+
+/** 酒造ポータルは酒造でログインしていればそのアカウント、なければ管理者でも閲覧できる */
 export async function requireRole(role: Role) {
-  const r = await currentRole();
-  if (r === "demo" || r === role || (role === "kura" && r === "admin")) return r;
+  if (isDemoMode()) return "demo";
+  const roles = await currentRoles();
+  if (roles.includes(role)) return role;
+  if (role === "kura" && roles.includes("admin")) return "admin";
   redirect("/login");
 }

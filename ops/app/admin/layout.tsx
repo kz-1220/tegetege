@@ -21,7 +21,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <a href="/kura">酒造ポータル</a>
           {isDemoMode() && <a href="/dev/simulate">LINEシミュレーター</a>}
         </nav>
-        {!isDemoMode() && <form action={logoutAction} style={{ padding: "16px 20px" }}><button className="secondary">ログアウト</button></form>}
+        {!isDemoMode() && <form action={logoutAction} style={{ padding: "16px 20px" }}><input type="hidden" name="role" value="admin" /><button className="secondary">ログアウト（管理者）</button></form>}
       </aside>
       <main className="main">{children}</main>
     </div>

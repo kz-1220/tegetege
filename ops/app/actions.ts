@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
 import { getStore, isDemoMode, resetDemoStore } from "@/lib/store";
-import { requireRole, TOKEN_COOKIE } from "@/lib/auth";
+import { requireRole, roleCookie, TOKEN_COOKIE, type Role } from "@/lib/auth";
 import * as svc from "@/lib/orders";
 import type { OrderItem, OrderStatus, ProductCode, Route, Settings } from "@/lib/types";
 import { todayJST } from "@/lib/dates";
@@ -228,15 +228,23 @@ export async function loginAction(f: FormData) {
   const sb = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
   const { data, error } = await sb.auth.signInWithPassword({ email: str(f, "email"), password: str(f, "password") });
   if (error || !data.session) redirect("/login?error=" + encodeURIComponent("メールアドレスまたはパスワードが違います"));
-  (await cookies()).set(TOKEN_COOKIE, data.session.access_token, {
-    httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: data.session.expires_in,
-  });
   const { data: p } = await createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
     .from("profiles").select("role").eq("id", data.user!.id).maybeSingle();
-  redirect(p?.role === "kura" ? "/kura" : "/admin");
+  const role = p?.role as Role | undefined;
+  if (role !== "admin" && role !== "kura") redirect("/login?error=" + encodeURIComponent("このアカウントには権限が設定されていません"));
+  // ロールごとに別のCookieに保存（管理者と酒造に同じブラウザで同時ログインできる）
+  const jar = await cookies();
+  jar.set(roleCookie(role), data.session.access_token, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: data.session.expires_in });
+  jar.delete(TOKEN_COOKIE);
+  redirect(role === "kura" ? "/kura" : "/admin");
 }
-export async function logoutAction() {
-  (await cookies()).delete(TOKEN_COOKIE);
+/** 指定したロールだけログアウト（もう一方のログインは残る） */
+export async function logoutAction(f: FormData) {
+  const jar = await cookies();
+  const role = str(f, "role");
+  if (role === "admin" || role === "kura") jar.delete(roleCookie(role));
+  else { jar.delete(roleCookie("admin")); jar.delete(roleCookie("kura")); }
+  jar.delete(TOKEN_COOKIE);
   redirect("/login");
 }
 
