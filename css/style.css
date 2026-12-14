@@ -59,7 +59,7 @@ p.t{font-size:14px;line-height:2;color:var(--k2)}
 .k-dot{display:none}
 
 /* story */
-.story p.st{font-size:14px;line-height:2.1;color:var(--k2)}
+.story p.st{font-size:15px;line-height:2.05;color:var(--k2)}
 .story p.st+p.st{margin-top:20px}
 .story p.st b{color:var(--k);background:linear-gradient(transparent 62%,var(--y2) 62%)}
 .story h2{line-height:1.6}
@@ -192,8 +192,8 @@ body.locked{overflow:hidden}
   .hero .ph img{width:auto;height:560px}
   .k-dot{display:block}
   .story .inner>.grid{display:block}
-  .story h2{font-size:34px}
-  .story p.st{font-size:15.5px;line-height:2.2}
+
+  .story p.st{font-size:17.5px;line-height:2.1}
   .story p.st+p.st{margin-top:22px}
   .three{grid-template-columns:repeat(3,1fr)}
   .corn{margin-top:50px}
@@ -284,8 +284,8 @@ body:before{display:none;content:"";position:fixed;inset:0;z-index:15;pointer-ev
 .hi img{display:block;height:auto;width:calc(var(--k)*1em);max-width:100%}
 .hi.ctr img{margin:0 auto}
 .hi-hero{margin:0 0 20px}.hi-hero img{margin-top:2px}
-.hi-story{font-size:26px}.hi-choice{font-size:26px}.hi-drinks{font-size:28px}.hi-maker{font-size:26px}.hi-where{font-size:30px}.hi-biz{font-size:24px}
-@media (min-width:960px){.hi-story{font-size:36px}.hi-choice{font-size:40px}.hi-drinks{font-size:44px}.hi-maker{font-size:38px}.hi-where{font-size:44px}.hi-biz{font-size:34px}.hi-hero{margin-bottom:28px}}
+.hi-story{font-size:30px}.hi-choice{font-size:26px}.hi-drinks{font-size:28px}.hi-maker{font-size:26px}.hi-where{font-size:30px}.hi-biz{font-size:24px}
+@media (min-width:960px){.hi-story{font-size:46px}.hi-choice{font-size:40px}.hi-drinks{font-size:44px}.hi-maker{font-size:38px}.hi-where{font-size:44px}.hi-biz{font-size:34px}.hi-hero{margin-bottom:28px}}
 
 /* 2択: アイコン→丸写真 */
 .pick .ph-r{display:block;width:104px;height:104px;border-radius:50%;overflow:hidden;margin-bottom:14px;box-shadow:0 0 0 4px rgba(255,255,255,.7),0 10px 18px -8px rgba(42,38,34,.45)}
@@ -300,7 +300,7 @@ body:before{display:none;content:"";position:fixed;inset:0;z-index:15;pointer-ev
 @media (max-width:959px){.p-tt .nm,.p-lm .nm{min-height:0}}
 @media (min-width:960px){.pick .nm{min-height:0}}
 .story .inner>.grid{text-align:center}
-.story .hi-story{display:flex;justify-content:center;margin-bottom:22px}
+.story .hi-story{display:flex;justify-content:center;margin-bottom:22px;margin-left:auto;margin-right:auto}
 .story p.st{max-width:36em;margin-left:auto;margin-right:auto}
 .story .three{text-align:left;max-width:880px;margin-left:auto;margin-right:auto}
 @media (max-width:599px){.story p.st{text-align:left}}
@@ -333,7 +333,7 @@ section.wv{scroll-margin-top:28px}
   .vs{max-width:960px;margin:0 auto}
   .logo{font-size:20px}
   .nav{font-size:14px}
-  .hi-story{font-size:50px}.hi-choice{font-size:54px}.hi-drinks{font-size:60px}.hi-maker{font-size:52px}.hi-where{font-size:60px}.hi-biz{font-size:46px}
+  .hi-story{font-size:60px}.hi-choice{font-size:54px}.hi-drinks{font-size:60px}.hi-maker{font-size:52px}.hi-where{font-size:60px}.hi-biz{font-size:46px}
 }
 #story,#distillery,#biz{background-color:var(--c)}
 /* 質感 */
