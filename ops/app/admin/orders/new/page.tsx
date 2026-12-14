@@ -3,6 +3,7 @@ import { getStore } from "@/lib/store";
 import { deliveryShops, fullAddress } from "@/lib/shops";
 import { ErrorBox } from "../../../ui";
 import { createAdminOrderAction } from "../../../actions";
+import { AutoSubmitSelect } from "../../../auto-submit";
 
 export default async function NewOrder({ searchParams }: { searchParams: Promise<{ error?: string; customer?: string }> }) {
   const { error, customer } = await searchParams;
@@ -18,12 +19,12 @@ export default async function NewOrder({ searchParams }: { searchParams: Promise
       {!s.salesEnabled && <div className="notice">販売受付がオフのため、注文は作成できません（設定 &gt; LINEからの注文受付）。免許取得後にオンにしてください。</div>}
       <form method="get" className="card inline">
         <label>取引先
-          <select name="customer" defaultValue={c?.id ?? ""}>
+          <AutoSubmitSelect name="customer" defaultValue={c?.id ?? ""}>
             <option value="">選んでください</option>
             {approved.map((x) => <option key={x.id} value={x.id}>{x.storeName}{x.lineUserId ? "" : "（LINE未連携）"}</option>)}
-          </select>
+          </AutoSubmitSelect>
         </label>
-        <button className="secondary">選択</button>
+        <noscript><button className="secondary">選択</button></noscript>
         {approved.length === 0 && <span className="small muted">取引承認済みの取引先がありません。<a href="/admin/customers/new">取引先を登録</a></span>}
       </form>
       {c && (
@@ -36,9 +37,9 @@ export default async function NewOrder({ searchParams }: { searchParams: Promise
                 {deliveryShops(c).map((sh) => <option key={sh.id} value={sh.id}>{sh.name}（{fullAddress(sh)}）</option>)}
               </select>
             </label>
-            <label>希望お届け日（任意）<input type="date" name="desiredDate" /></label>
-            <label>720ml（本）<input type="number" name="q720" min={0} defaultValue={0} /></label>
-            <label>1,800ml（本）<input type="number" name="q1800" min={0} defaultValue={0} /></label>
+            <label>希望お届け日（任意）<input type="date" name="desiredDate" min={new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)} /></label>
+            <label>720ml（本）<input type="number" name="q720" min={0} max={9999} defaultValue={0} /></label>
+            <label>1,800ml（本）<input type="number" name="q1800" min={0} max={9999} defaultValue={0} /></label>
           </div>
           <div className="field"><label>社内メモ<textarea name="adminNote" rows={2} placeholder="例: 12/20 電話で受注" /></label></div>
           <div className="field">

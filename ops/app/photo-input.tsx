@@ -25,14 +25,15 @@ export function PhotoInput({ name, current, initialData = "" }: { name: string; 
       <input type="hidden" name={`${name}.photoData`} value={data} />
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         {preview ? <img src={preview} alt="" style={{ width: 120, height: 68, objectFit: "cover", borderRadius: 6, border: "1px solid #ddd" }} />
-          : <span className="small muted" style={{ width: 120 }}>写真なし（公式サイトでは商品写真を表示）</span>}
-        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={async (e) => {
+          : <span className="small muted" style={{ width: 120, height: 68, borderRadius: 6, border: "1px dashed #ccc", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", fontSize: 11, lineHeight: 1.4 }}>写真なし<br />（商品写真を表示）</span>}
+        <label className="btn secondary" style={{ cursor: "pointer", margin: 0 }}>{preview ? "写真を変える" : "写真を選ぶ"}
+        <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} onChange={async (e) => {
           const f = e.target.files?.[0]; setErr("");
           if (!f) return;
           if (f.size > 20 * 1024 * 1024) { setErr("20MB以下の画像を選んでください"); return; }
           try { setData(await shrink(f)); setRemove(false); } catch { setErr("この画像は読み込めませんでした。JPEG・PNG を選んでください"); }
-        }} />
-        {data && <button type="button" className="secondary" onClick={() => setData("")}>選び直す</button>}
+        }} /></label>
+        {data && <button type="button" className="secondary" onClick={() => setData("")}>取り消す</button>}
         {current && !data && <label className="check"><input type="checkbox" name={`${name}.photoRemove`} checked={remove} onChange={(e) => setRemove(e.target.checked)} /> 写真を削除</label>}
       </div>
       {err && <div className="small" style={{ color: "var(--red)" }}>{err}</div>}

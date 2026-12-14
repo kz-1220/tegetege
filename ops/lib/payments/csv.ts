@@ -44,5 +44,10 @@ export function parseBankCsv(text: string): IncomingPayment[] {
       payerName: c[iName] ?? "",
       virtualAccount: iVa >= 0 && c[iVa] ? c[iVa] : null,
     };
-  }).filter((p) => p.amount > 0);
+  }).filter((p) => p.amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(p.date) && !Number.isNaN(Date.parse(p.date + "T00:00:00Z")) && Number(p.date.slice(5, 7)) <= 12 && Number(p.date.slice(8, 10)) <= 31);
+}
+
+/** 明細の行数（見出しと空行を除く）。読み飛ばした行数の計算用 */
+export function countCsvRows(text: string): number {
+  return text.replace(/^\uFEFF/, "").split(/\r?\n/).slice(1).filter((l) => l.trim()).length;
 }

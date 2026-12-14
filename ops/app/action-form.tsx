@@ -21,7 +21,13 @@ function restore(form: HTMLFormElement, data: FormData) {
  * サーバーアクションのフォーム。失敗したらフォームの上にエラーを出し、入力内容はそのまま残す。
  * 成功時はアクション側の redirect で画面が切り替わる。送信中はボタンを押せない。
  */
-export function ActionForm({ action, children, ...rest }: { action: (f: FormData) => Promise<ActionResult>; children: ReactNode } & Omit<FormHTMLAttributes<HTMLFormElement>, "action">) {
+export function ActionForm({ action, children, confirm, confirmWhen, ...rest }: {
+  action: (f: FormData) => Promise<ActionResult>; children: ReactNode;
+  /** 送信前に確認する文言（取り消せない操作用） */
+  confirm?: string;
+  /** 指定した項目がこの値のときだけ確認する（例: ステータスが「キャンセル」） */
+  confirmWhen?: { name: string; value: string };
+} & Omit<FormHTMLAttributes<HTMLFormElement>, "action">) {
   const ref = useRef<HTMLFormElement>(null);
   const [state, formAction, pending] = useActionState<State, FormData>(async (prev, f) => {
     const r = await action(f);
@@ -32,7 +38,11 @@ export function ActionForm({ action, children, ...rest }: { action: (f: FormData
     if (state.error) ref.current?.querySelector(".error")?.scrollIntoView({ block: "nearest" });
   }, [state]);
   return (
-    <form ref={ref} action={formAction} {...rest}>
+    <form ref={ref} action={formAction} {...rest} onSubmit={(e) => {
+      if (!confirm) return;
+      if (confirmWhen && new FormData(e.currentTarget).get(confirmWhen.name) !== confirmWhen.value) return;
+      if (!window.confirm(confirm)) e.preventDefault();
+    }}>
       {state.error && <div className="error" role="alert">{state.error.split(" ／ ").map((e) => <div key={e}>・{e}</div>)}</div>}
       <fieldset disabled={pending} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "contents" }}>{children}</fieldset>
     </form>

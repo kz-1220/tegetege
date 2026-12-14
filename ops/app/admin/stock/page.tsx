@@ -34,8 +34,8 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
         <h2 style={{ marginTop: 0 }}>入荷を記録</h2>
         <div className="inline">
           <select name="product"><option value="720">720ml</option><option value="1800">1,800ml</option></select>
-          <input type="number" name="quantity" placeholder="本数（マイナスで調整）" required style={{ width: 170 }} />
-          <input type="date" name="receivedOn" defaultValue={todayJST()} />
+          <label>本数（棚卸しの調整はマイナス）<input type="number" name="quantity" required min={-100000} max={100000} style={{ width: 120 }} /></label>
+          <label>入荷日<input type="date" name="receivedOn" defaultValue={todayJST()} max={todayJST()} /></label>
           <input name="note" placeholder="メモ（ロット等）" />
           <button>記録</button>
         </div>

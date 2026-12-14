@@ -36,9 +36,9 @@ export function validateShopRows(rows: ShopRow[]): { shops: ShopRow[]; errors: s
   const e: string[] = [];
   const shops = rows.filter((s) => !blankShop(s) && !s.remove).map(splitPrefecture);
   shops.forEach((s, n) => {
-    const l = `店舗${n + 1}`;
+    const l = `店舗${n + 1}（${s.name.trim() || "店舗名なし"}）`;
     if (!s.name.trim()) e.push(`${l}: 店舗名を入力してください`);
-    if (!PREFECTURES.includes(s.prefecture)) e.push(`${l}（${s.name.trim() || "店舗名なし"}）: 都道府県を選択してください（住所を「大阪府〜」から書けば自動で入ります）`);
+    if (!PREFECTURES.includes(s.prefecture)) e.push(`${l}: 都道府県を選択してください（住所を「大阪府〜」から書けば自動で入ります）`);
     if (!s.address.trim()) e.push(`${l}: 住所を入力してください`);
     if (s.postalCode.trim() && !/^\d{3}-?\d{4}$/.test(s.postalCode.normalize("NFKC").trim())) e.push(`${l}: 郵便番号は7桁で入力してください`);
     if (s.phone.trim() && !phoneOk(s.phone)) e.push(`${l}: 電話番号の形式が正しくありません`);
@@ -101,6 +101,33 @@ export function validateAdminCustomer(i: AdminCustomerInput): { ok: true; custom
       tastingEnabled: true, tastingOrderId: null, note: i.note.trim(),
     }),
   };
+}
+
+/** 取引先の会社情報の検証（管理画面の編集用）。新規登録と同じルール */
+export function validateCompanyEdit(i: {
+  storeName: string; companyKana: string; representative: string; contactName: string; phone: string; contactEmail: string;
+  billingEmail: string; invoiceRegNo: string; kanaName: string; virtualAccount: string; monthlyVolume: string;
+}): { ok: true; value: Pick<Customer, "storeName" | "companyKana" | "representative" | "contactName" | "phone" | "contactEmail" | "billingEmail" | "invoiceRegNo" | "kanaName" | "virtualAccount" | "monthlyVolume"> } | { ok: false; errors: string[] } {
+  const e: string[] = [];
+  if (!i.storeName.trim()) e.push("会社名を入力してください");
+  const kanaName = toKatakana(i.kanaName);
+  if (!kanaName) e.push("振込名義カナを入力してください（入金の照合に使います）");
+  if (i.phone.trim() && !phoneOk(i.phone)) e.push("担当者電話の形式が正しくありません");
+  for (const [v, l] of [[i.contactEmail, "担当者メール"], [i.billingEmail, "請求書送付先メール"]] as const) {
+    if (v.trim() && !EMAIL.test(v.trim())) e.push(`${l}の形式が正しくありません`);
+  }
+  const invoiceRegNo = normalizeInvoiceNo(i.invoiceRegNo);
+  if (invoiceRegNo && !/^T\d{13}$/.test(invoiceRegNo)) e.push("登録番号は「T＋13桁の数字」で入力してください");
+  const va = i.virtualAccount.normalize("NFKC").trim();
+  if (va && !/^\d{7}$/.test(va)) e.push("バーチャル口座番号は7桁の数字で入力してください");
+  const mv = Number((i.monthlyVolume || "0").normalize("NFKC"));
+  if (!Number.isInteger(mv) || mv < 0) e.push("月間取引予定数は0以上の整数（本）で入力してください");
+  if (e.length) return { ok: false, errors: e };
+  return { ok: true, value: {
+    storeName: i.storeName.trim(), companyKana: toKatakana(i.companyKana), representative: i.representative.trim(), contactName: i.contactName.trim(),
+    phone: i.phone.normalize("NFKC").trim(), contactEmail: i.contactEmail.trim(), billingEmail: i.billingEmail.trim() || i.contactEmail.trim(),
+    invoiceRegNo, kanaName, virtualAccount: va || null, monthlyVolume: mv,
+  } };
 }
 
 const linkSecret = () => process.env.LINE_CHANNEL_SECRET || process.env.INVOICE_SECRET || "demo-link-secret";

@@ -50,10 +50,15 @@ export default async function OrderDetail({ params, searchParams }: {
           <h2 style={{ marginTop: 0 }}>注文内容</h2>
           <table>
             <tbody>
-              {o.items.map((i) => (
-                <tr key={i.product}><td>{PRODUCTS[i.product]}</td><td className="num">{i.quantity}本</td>
-                  <td className="num">{yen(s.priceByProduct[i.product])}</td><td className="num">{yen(i.quantity * s.priceByProduct[i.product])}</td></tr>
-              ))}
+              {o.items.map((i) => {
+                // 単価は注文時点の小計から求める（設定の単価が後で変わっても注文の金額と合うように）
+                const unit = o.items.length === 1 && i.quantity ? Math.round(o.subtotal / i.quantity) : s.priceByProduct[i.product];
+                const linesMatch = o.items.reduce((a, x) => a + x.quantity * s.priceByProduct[x.product], 0) === o.subtotal;
+                return (
+                  <tr key={i.product}><td>{PRODUCTS[i.product]}</td><td className="num">{i.quantity}本</td>
+                    <td className="num">{o.items.length === 1 || linesMatch ? yen(unit) : "—"}</td><td className="num">{o.items.length === 1 || linesMatch ? yen(i.quantity * unit) : "—"}</td></tr>
+                );
+              })}
               <tr><td colSpan={3}>小計（税抜）</td><td className="num">{yen(o.subtotal)}</td></tr>
               <tr><td colSpan={3}>割引</td><td className="num">{o.discount ? "−" + yen(o.discount) : "—"}</td></tr>
               <tr><td colSpan={3}>送料（税抜）</td><td className="num">{o.shippingFee ? yen(o.shippingFee) : "無料"}</td></tr>
@@ -77,13 +82,13 @@ export default async function OrderDetail({ params, searchParams }: {
           <p style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
             <a className="btn secondary" href={`/invoice/${o.id}`} target="_blank">請求書（適格請求書）</a>
             {!o.paidAt && ["入金待ち", "期限切れ", "要確認"].includes(o.status) && (
-              <ActionForm action={markPaidAction}><input type="hidden" name="id" value={o.id} /><button className="secondary">手動で入金確認</button></ActionForm>
+              <ActionForm action={markPaidAction} confirm={`${o.orderNo} を入金確認済みにします（請求額 ${yen(o.total)}）。出荷の手配が始まります。よろしいですか？`}><input type="hidden" name="id" value={o.id} /><button className="secondary">手動で入金確認</button></ActionForm>
             )}
           </p>
           {!o.paidAt && ["入金待ち", "期限切れ"].includes(o.status) && (
             <ActionForm action={extendDeadlineAction} className="inline">
               <input type="hidden" name="id" value={o.id} />
-              <input type="date" name="deadline" required defaultValue={o.paymentDeadline ?? ""} />
+              <input type="date" name="deadline" required min={todayJST()} defaultValue={o.paymentDeadline && o.paymentDeadline >= todayJST() ? o.paymentDeadline : ""} />
               <button className="secondary">振込期限を延長</button>
             </ActionForm>
           )}
@@ -94,7 +99,7 @@ export default async function OrderDetail({ params, searchParams }: {
           {c ? (<p>{c.storeName}{shop && <> ／ <b>{shop.name}</b></>}<br />〒{shop?.postalCode ?? c.postalCode} {shop ? fullAddress(shop) : c.address}<br />{shop?.phone || c.phone}（担当 {c.contactName}）<br />
             <span className="small muted">都道府県: {shop?.prefecture ?? prefectureOf(c.address) ?? "不明"} ／ 自動判定ルート: {ROUTE_LABEL[autoRoute]} ／ 請求書メール: {c.billingEmail || "—"}</span></p>) : <p>—</p>}
           {si && <p className="small">出荷指示: {si.status}{si.shippedOn && `（${formatJa(si.shippedOn)} 発送 / ${si.trackingNo}）`}</p>}
-          {o.trackingNo && <p className="small">発送日 {formatJa(o.shipDate)} ／ 伝票番号 {o.trackingNo}</p>}
+          {o.shipDate && <p className="small">発送日 {formatJa(o.shipDate)} ／ 伝票番号 {o.trackingNo || "—"}</p>}
         </div>
       </div>
 
@@ -102,9 +107,9 @@ export default async function OrderDetail({ params, searchParams }: {
         <div className="grid cols-2">
           <div className="card">
             <h2 style={{ marginTop: 0 }}>ステータス・ルート</h2>
-            <ActionForm action={changeStatusAction} className="inline field">
+            <ActionForm action={changeStatusAction} className="inline field" confirmWhen={{ name: "to", value: "キャンセル" }} confirm={`${o.orderNo} をキャンセルします。元に戻せません。よろしいですか？`}>
               <input type="hidden" name="id" value={o.id} />
-              <select name="to">{TRANSITIONS[o.status].filter((t) => t !== "発送済み" && t !== "入金確認済").map((t) => <option key={t}>{t}</option>)}</select>
+              <select name="to" defaultValue="" required><option value="" disabled>変更先を選ぶ</option>{TRANSITIONS[o.status].filter((t) => t !== "発送済み" && t !== "入金確認済").map((t) => <option key={t}>{t}</option>)}</select>
               <button>ステータス変更</button>
             </ActionForm>
             <ActionForm action={overrideRouteAction} className="inline field">
@@ -119,8 +124,8 @@ export default async function OrderDetail({ params, searchParams }: {
                 <h2>発送登録（TT直送）</h2>
                 <ActionForm action={markShippedAction} className="inline">
                   <input type="hidden" name="id" value={o.id} />
-                  <input type="date" name="shipDate" defaultValue={todayJST()} />
-                  <input name="trackingNo" placeholder="伝票番号" required />
+                  <label>発送日<input type="date" name="shipDate" defaultValue={todayJST()} max={todayJST()} required /></label>
+                  <label>伝票番号<input name="trackingNo" placeholder="例: 1234-5678-9012" required /></label>
                   <button>発送済みにしてLINE通知</button>
                 </ActionForm>
               </>
@@ -131,13 +136,14 @@ export default async function OrderDetail({ params, searchParams }: {
             <h2 style={{ marginTop: 0 }}>内容の修正</h2>
             <ActionForm action={updateOrderAction}>
               <input type="hidden" name="id" value={o.id} />
+              {o.paidAt && <p className="small muted">入金済みのため数量は変えられません（変える場合はキャンセルして作り直し）。希望日とメモは変更できます。</p>}
               <div className="inline field">
-                <label>720ml（本）<input type="number" name="q720" min={0} defaultValue={q("720")} style={{ width: 90 }} /></label>
-                <label>1,800ml（本）<input type="number" name="q1800" min={0} defaultValue={q("1800")} style={{ width: 90 }} /></label>
+                <label>720ml（本）<input type="number" name="q720" min={0} max={9999} defaultValue={q("720")} readOnly={!!o.paidAt} style={{ width: 90 }} /></label>
+                <label>1,800ml（本）<input type="number" name="q1800" min={0} max={9999} defaultValue={q("1800")} readOnly={!!o.paidAt} style={{ width: 90 }} /></label>
                 <label>希望日<input type="date" name="desiredDate" defaultValue={o.desiredDate ?? ""} /></label>
               </div>
               <div className="field"><label>社内メモ</label><textarea name="adminNote" rows={2} defaultValue={o.adminNote} /></div>
-              <button className="secondary">保存（金額・予定日を再計算）</button>
+              <button className="secondary">{o.paidAt ? "保存" : "保存（金額・予定日を再計算）"}</button>
             </ActionForm>
           </div>
         </div>

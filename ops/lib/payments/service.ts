@@ -3,7 +3,8 @@ import type { Store } from "../store/types";
 import { matchPayment, remaining, type IncomingPayment } from "./matching";
 import { markPaid, notifyAdmin } from "../orders";
 import { push } from "../line";
-import { addDays, formatJa } from "../dates";
+import { addDays, formatJa, todayJST } from "../dates";
+import { notPast, requireDate } from "../check";
 import { yen } from "../pricing";
 import { fitsInStock, stockLevels } from "../stock";
 import { assertTransition } from "../status";
@@ -91,6 +92,7 @@ export async function runPaymentJobs(store: Store, today: string) {
 export async function extendDeadline(store: Store, id: string, deadline: string) {
   const o = await store.getOrder(id);
   if (!o || o.paidAt) throw new Error("未入金の注文のみ延長できます");
+  requireDate(deadline, "振込期限"); notPast(deadline, todayJST(), "振込期限");
   let next: Order = { ...o, paymentDeadline: deadline, reminderSentAt: null, updatedAt: now() };
   if (o.status === "期限切れ") {
     assertTransition(o.status, "入金待ち");

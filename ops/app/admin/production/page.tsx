@@ -16,7 +16,9 @@ export default async function Production({ searchParams }: { searchParams: Promi
   const warnings = takeBackWarnings(batches, today, s);
   const short = rows.filter((r) => r.shortfall > 0);
   const fc = forecastFromPlan(rows, orders);
-  const q = (m: string, p: "720" | "1800") => fc.find((f) => f.month === m && f.product === p)?.quantity ?? 0;
+  const sent = s.forecastPublishedAt ? await getStore().getForecast() : [];
+  // 送付済みの月は送った値、まだの月は計算値を初期値にする
+  const q = (m: string, p: "720" | "1800") => (sent.find((f) => f.month === m && f.product === p) ?? fc.find((f) => f.month === m && f.product === p))?.quantity ?? 0;
   return (
     <>
       <h1>仕込み計画（OEM）</h1>
@@ -72,12 +74,15 @@ export default async function Production({ searchParams }: { searchParams: Promi
               {b.status === "計画中" ? (
                 <ActionForm action={issueProductionOrderAction} style={{ display: "inline" }}><input type="hidden" name="id" value={b.id} /><button>仕込み発注</button></ActionForm>
               ) : (
-                <ActionForm action={setBatchStatusAction} className="inline">
+                b.status === "引取完了" ? <span className="small muted">完了</span> : (
+                <ActionForm action={setBatchStatusAction} className="inline" confirm="仕込みの状態を進めます。前の状態には戻せません。よろしいですか？">
                   <input type="hidden" name="id" value={b.id} />
-                  <select name="status" defaultValue={b.status}>{BATCH_STATUSES.filter((x) => x !== "計画中").map((x) => <option key={x}>{x}</option>)}</select>
-                  <input type="date" name="date" defaultValue={today} title="完成日（完成・保管中にする場合）" style={{ width: 140 }} />
+                  <select name="status" defaultValue="" required><option value="" disabled>次の状態</option>{BATCH_STATUSES.filter((x) => BATCH_STATUSES.indexOf(x) > BATCH_STATUSES.indexOf(b.status)).map((x) => <option key={x}>{x}</option>)}</select>
+                  {BATCH_STATUSES.indexOf(b.status) < BATCH_STATUSES.indexOf("完成・保管中") && (
+                    <label className="small">完成日（「完成・保管中」にする場合）<input type="date" name="date" defaultValue={today} max={today} style={{ width: 140 }} /></label>
+                  )}
                   <button className="secondary">更新</button>
-                </ActionForm>
+                </ActionForm>)
               )}
               {b.orderIssuedAt && <> <a className="small" href={`/print/production/${b.id}`} target="_blank">書面</a></>}
             </td>
@@ -86,14 +91,14 @@ export default async function Production({ searchParams }: { searchParams: Promi
       </table></div>
       <ActionForm action={createBatchAction} className="inline card" style={{ marginTop: 12 }}>
         <b>仕込みを手動で追加</b>
-        <label>完成予定日<input type="date" name="completionDate" defaultValue={addMonthsDate(today, s.productionLeadMonths)} required /></label>
+        <label>完成予定日<input type="date" name="completionDate" defaultValue={addMonthsDate(today, s.productionLeadMonths)} min={today} required /></label>
         <span className="small muted">仕込み予定日は完成予定日の{s.productionLeadMonths}か月前で自動計算</span>
-        <label>数量（720ml換算）<input type="number" name="bottles" defaultValue={s.minBatchBottles || ""} min={Math.max(1, s.minBatchBottles)} required style={{ width: 100 }} /></label>
+        <label>数量（720ml換算）<input type="number" name="bottles" defaultValue={s.minBatchBottles || ""} min={Math.max(1, s.minBatchBottles)} max={1000000} required style={{ width: 100 }} /></label>
         <input name="note" placeholder="メモ" /><button className="secondary">追加</button>
       </ActionForm>
 
       <h2>6か月予測（酒造へ毎月末送付）</h2>
-      <p className="small muted">計算結果を初期値にしています。修正して確定すると酒造ポータルに表示されます。{s.forecastPublishedAt && `前回確定: ${formatJa(s.forecastPublishedAt.slice(0, 10))}`} <a href="/print/forecast" target="_blank">印刷・PDF</a></p>
+      <p className="small muted">送付済みの月は送った値、まだの月は計算値を初期値にしています。修正して確定すると酒造ポータルに表示されます。{s.forecastPublishedAt && `前回確定: ${formatJa(s.forecastPublishedAt.slice(0, 10))}`} <a href="/print/forecast" target="_blank">印刷・PDF</a></p>
       <ActionForm action={publishForecastAction}>
         <div className="table-wrap"><table>
           <thead><tr><th>商品</th>{rows.map((r) => <th key={r.month} className="num">{r.month}</th>)}</tr></thead>

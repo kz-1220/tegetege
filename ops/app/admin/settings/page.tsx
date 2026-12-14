@@ -5,19 +5,18 @@ import { ErrorBox } from "../../ui";
 import { PROVIDERS } from "@/lib/payments/provider";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
-  const { saved, error } = await searchParams;
+  const { error } = await searchParams;
   const s = await getStore().getSettings();
   const N = ({ name, label, v, unit }: { name: string; label: string; v: number; unit: string }) => (
-    <label>{label}<span style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="number" name={name} defaultValue={v} style={{ width: 120 }} />{unit}</span></label>
+    <label>{label}<span style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="number" name={name} defaultValue={v} required min={0} step="any" style={{ width: 120 }} />{unit}</span></label>
   );
   return (
     <>
       <h1>設定</h1>
       <ErrorBox error={error} />
-      {saved && <div className="notice">保存しました。</div>}
       <ActionForm action={saveSettingsAction}>
         <div className="card" style={{ borderColor: s.salesEnabled ? "var(--green)" : "var(--red)" }}>
-          <h2 style={{ marginTop: 0 }}>販売受付（sales_enabled）</h2>
+          <h2 style={{ marginTop: 0 }}>販売受付</h2>
           <label style={{ display: "flex", gap: 8, alignItems: "center", color: "var(--ink)", fontSize: 14 }}>
             <input type="checkbox" name="salesEnabled" defaultChecked={s.salesEnabled} /> LINEからの注文受付を有効にする
           </label>
