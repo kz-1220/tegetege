@@ -365,3 +365,4 @@ h2.hi::before{content:"";position:absolute;left:0;right:0;bottom:0;height:1.6px;
   background:linear-gradient(to right,var(--ln) calc(50% - 17px),transparent calc(50% - 17px),transparent calc(50% + 17px),var(--ln) calc(50% + 17px))}
 h2.hi::after{content:"";position:absolute;left:50%;bottom:-9px;width:16px;height:19px;margin-left:-8px;
   background:url("../svg/kernel.svg") center/contain no-repeat}
+.nw{white-space:nowrap}
