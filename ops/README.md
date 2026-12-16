@@ -67,7 +67,7 @@ Googleスプレッドシートの資金繰りタブに実績を取り込むた�
 
 ### 2. Supabase
 1. https://supabase.com でプロジェクトを作成（リージョン: Tokyo）。
-2. SQL Editor で `supabase/migrations/` のSQLをファイル名の順に実行（または `supabase db push`）。
+2. `supabase/migrations/` のSQLをファイル名の順に実行。`bash scripts/migrate.sh` で未実行のものだけを流せます（Supabase のアクセストークンが必要。実行済みは `schema_migrations` に記録）。
 3. Project Settings > API から URL・anon key・service_role key を控える。
 
 ### 3. Vercel
