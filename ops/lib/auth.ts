@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isDemoMode } from "./store";
@@ -9,9 +10,44 @@ export const TOKEN_COOKIE = "ops_token";
 /** ロールごとのCookie。同じブラウザで管理者と酒造に同時ログインできる */
 export const roleCookie = (role: Role) => `ops_token_${role}`;
 
+/** ログインの有効期間（30日）。期限が来たら再ログイン */
+export const SESSION_DAYS = 30;
+const SESSION_PREFIX = "s1.";
+const sessionKey = () => process.env.SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || "demo-session-secret";
+const sign = (body: string) => createHmac("sha256", sessionKey()).update(body).digest("base64url");
+
+/** ログイン時に発行する、TT独自のセッション（ユーザーID・有効期限に署名）。Supabase のアクセストークン（1時間で切れる）は保存しない */
+export function issueSession(userId: string, now = Date.now()): string {
+  const body = Buffer.from(JSON.stringify({ u: userId, e: now + SESSION_DAYS * 86400_000 })).toString("base64url");
+  return `${SESSION_PREFIX}${body}.${sign(body)}`;
+}
+/** 署名と期限を確かめてユーザーIDを返す（不正・期限切れは null） */
+export function readSession(token: string, now = Date.now()): string | null {
+  if (!token.startsWith(SESSION_PREFIX)) return null;
+  const [body, sig] = token.slice(SESSION_PREFIX.length).split(".");
+  if (!body || !sig) return null;
+  const want = Buffer.from(sign(body)), got = Buffer.from(sig);
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
+  try {
+    const p = JSON.parse(Buffer.from(body, "base64url").toString()) as { u: string; e: number };
+    return typeof p.u === "string" && p.e > now ? p.u : null;
+  } catch { return null; }
+}
+
 async function userOfToken(token: string | undefined): Promise<{ role: Role; email: string } | null> {
   if (!token) return null;
   const db = serviceClient();
+  // 新しいセッション：署名を確かめ、権限（profiles）はその都度確認する（権限を外せばすぐ入れなくなる）
+  const uid = readSession(token);
+  if (uid) {
+    const [{ data: p }, { data: u }] = await Promise.all([
+      db.from("profiles").select("role").eq("id", uid).maybeSingle(),
+      db.auth.admin.getUserById(uid),
+    ]);
+    return p?.role && u.user ? { role: p.role as Role, email: u.user.email ?? uid } : null;
+  }
+  if (token.startsWith(SESSION_PREFIX)) return null;
+  // 旧方式（Supabase のアクセストークン）。切り替え前にログインした人のため
   const { data } = await db.auth.getUser(token);
   if (!data.user) return null;
   const { data: p } = await db.from("profiles").select("role").eq("id", data.user.id).maybeSingle();

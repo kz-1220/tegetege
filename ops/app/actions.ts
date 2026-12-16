@@ -4,7 +4,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { cookies } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
 import { getStore, isDemoMode, resetDemoStore } from "@/lib/store";
-import { currentActor, requireRole, roleCookie, TOKEN_COOKIE, VIEW_COOKIE, type Role } from "@/lib/auth";
+import { currentActor, requireRole, roleCookie, issueSession, SESSION_DAYS, TOKEN_COOKIE, VIEW_COOKIE, type Role } from "@/lib/auth";
 import { audit, formDetail } from "@/lib/audit";
 import * as svc from "@/lib/orders";
 import type { OrderItem, OrderStatus, ProductCode, Route, Settings, StockLocation, TTLocation } from "@/lib/types";
@@ -308,7 +308,7 @@ export async function loginAction(f: FormData) {
   if (role !== "admin" && role !== "kura") return { error: "このアカウントには権限が設定されていません" };
   // ロールごとに別のCookieに保存（管理者と酒造に同じブラウザで同時ログインできる）
   const jar = await cookies();
-  jar.set(roleCookie(role), data.session.access_token, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: data.session.expires_in });
+  jar.set(roleCookie(role), issueSession(data.user!.id), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: SESSION_DAYS * 86400 });
   jar.delete(TOKEN_COOKIE);
   await audit(getStore(), { actor: data.user!.email ?? "", role, action: ACTION_LABEL.loginAction, summary: role === "kura" ? "管理画面に酒造としてログイン" : "管理画面にログイン" });
   redirect(role === "kura" ? "/admin/shipping" : "/admin");
