@@ -57,3 +57,28 @@ describe("試飲の流れ（注文・取引登録とは別）", () => {
     expect((await s.listOrders()).length).toBe(ordersBefore);
   });
 });
+
+describe("試飲のアラートと手動登録", () => {
+  it("申込から7日たって未対応ならアラート。6日目は出さない", async () => {
+    const s = fresh();
+    const t = await createTasting(s, input, { lineUserId: null, source: "管理画面", createdOn: addDays(todayJST(), -7) });
+    const { tastingAlert } = await import("@/lib/tastings");
+    expect(tastingAlert(t)).toContain("未対応");
+    expect(tastingAlert(t, addDays(todayJST(), -1))).toBeNull();
+  });
+  it("発送済みの試飲を後から登録でき、LINEなしは到着7日後に電話フォローのアラート → フォロー済で消える", async () => {
+    const s = fresh();
+    const { tastingAlert, markFollowedUp } = await import("@/lib/tastings");
+    const t = await createTasting(s, input, { lineUserId: null, source: "管理画面", createdOn: addDays(todayJST(), -12), shipDate: addDays(todayJST(), -10), deductStock: false });
+    expect(t).toMatchObject({ status: "発送済", arrivalDate: addDays(todayJST(), -8) });
+    expect(tastingAlert(t)).toContain("電話");
+    expect((await runTastingJobs(s)).followupsSent).not.toContain("テスト酒場");
+    const done = await markFollowedUp(s, t.id, "電話で確認");
+    expect(tastingAlert(done)).toBeNull();
+  });
+  it("日付の矛盾（到着が発送より前・未来の発送日）はエラー", async () => {
+    const s = fresh();
+    await expect(createTasting(s, input, { lineUserId: null, source: "管理画面", shipDate: todayJST(), arrivalDate: addDays(todayJST(), -1) })).rejects.toThrow("到着日");
+    await expect(createTasting(s, input, { lineUserId: null, source: "管理画面", shipDate: addDays(todayJST(), 2) })).rejects.toThrow("未来");
+  });
+});

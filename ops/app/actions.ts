@@ -401,7 +401,10 @@ export async function createTastingAdminAction(f: FormData) {
   const errs = validateTastingInput(input, false);
   if (errs.length) return { error: errs.join(" ／ ") };
   const { confirmBusiness: _b, confirmAdult: _a, ...rest } = input;
-  return run("/admin/tastings", () => tasting.createTasting(getStore(), rest, { lineUserId: null, source: "管理画面" }), `「${rest.shopName}」の試飲申込を登録しました`);
+  return run("/admin/tastings", () => tasting.createTasting(getStore(), rest, {
+    lineUserId: null, source: "管理画面", createdOn: str(f, "createdOn") || undefined, shipDate: str(f, "shipDate") || undefined,
+    arrivalDate: str(f, "arrivalDate") || undefined, deductStock: f.get("deductStock") === "on",
+  }), `「${rest.shopName}」の試飲を手動登録しました`);
 }
 export async function approveTastingAction(f: FormData) {
   await requireRole("admin");
@@ -415,9 +418,13 @@ export async function shipTastingAction(f: FormData) {
   await requireRole("admin");
   return run("/admin/tastings", () => tasting.shipTasting(getStore(), str(f, "id"), str(f, "shipDate"), str(f, "trackingNo"), str(f, "arrivalDate") || undefined), "発送済みにしてお客様へLINEでお知らせしました");
 }
-export async function setTastingArrivalAction(f: FormData) {
+export async function setTastingDatesAction(f: FormData) {
   await requireRole("admin");
-  return run("/admin/tastings", () => tasting.setArrival(getStore(), str(f, "id"), str(f, "arrivalDate")), "到着日を変更しました");
+  return run("/admin/tastings", () => tasting.setTastingDates(getStore(), str(f, "id"), str(f, "shipDate"), str(f, "arrivalDate")), "発送日・到着日を変更しました");
+}
+export async function markTastingFollowedAction(f: FormData) {
+  await requireRole("admin");
+  return run("/admin/tastings", () => tasting.markFollowedUp(getStore(), str(f, "id"), str(f, "note")), "フォロー済にしました");
 }
 export async function sendTastingFollowupAction(f: FormData) {
   await requireRole("admin");

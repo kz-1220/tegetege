@@ -15,12 +15,12 @@ const ITEMS: { href: string; label: string; match: (p: string) => boolean }[] = 
 ];
 
 /** サイドメニュー（今いる画面の項目を強調） */
-export function AdminNav({ demo }: { demo: boolean }) {
+export function AdminNav({ demo, badges = {} }: { demo: boolean; badges?: Record<string, number> }) {
   const path = usePathname() ?? "";
   return (
     <nav>
       {ITEMS.map((i) => (
-        <a key={i.href} href={i.href} className={i.match(path) ? "on" : undefined} aria-current={i.match(path) ? "page" : undefined}>{i.label}</a>
+        <a key={i.href} href={i.href} className={i.match(path) ? "on" : undefined} aria-current={i.match(path) ? "page" : undefined}>{i.label}{badges[i.href] ? <span className="nav-badge" title="1週間すぎて進んでいない件数">{badges[i.href]}</span> : null}</a>
       ))}
       <a href="/kura">酒造ポータル</a>
       {demo && <a href="/dev/simulate">LINEシミュレーター</a>}
