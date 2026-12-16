@@ -5,7 +5,7 @@ import { formatJa, todayJST } from "@/lib/dates";
 import { currentPlan } from "@/lib/production-service";
 import { addMonthsDate, forecastFromPlan, takeBackWarnings } from "@/lib/production";
 import { ErrorBox, Sample } from "../../ui";
-import { createBatchAction, issueProductionOrderAction, setBatchStatusAction, publishForecastAction, setBatchRemainingAction } from "../../actions";
+import { createBatchAction, issueProductionOrderAction, setBatchStatusAction, publishForecastAction, setBatchRemainingAction, registerExistingStockAction } from "../../actions";
 
 const n = (x: number) => Math.round(x).toLocaleString("ja-JP");
 
@@ -33,6 +33,41 @@ export default async function Production({ searchParams }: { searchParams: Promi
           ))}
         </div>
       )}
+
+      {(() => {
+        const stocked = batches.filter((b) => b.status === "完成・保管中" && b.remaining > 0).sort((a, b) => (a.takeBackDeadline ?? "").localeCompare(b.takeBackDeadline ?? ""));
+        const total = stocked.reduce((a, b) => a + b.remaining, 0);
+        const inProgress = batches.filter((b) => ["計画中", "酒造へ発注済", "仕込み中"].includes(b.status));
+        return (
+          <div className="card">
+            <h2 style={{ marginTop: 0 }}>原酒の残量（蔵で保管中）</h2>
+            <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "baseline" }}>
+              <div><span style={{ fontSize: 28, fontWeight: 700 }}>{n(total)}</span> 本 <span className="small muted">（720ml換算・約{n(total * 0.72)}L）</span></div>
+              <div className="small muted">仕込み中・発注済み: {n(inProgress.reduce((a, b) => a + b.bottles, 0))}本（{inProgress.length}件） ／ TT手元: {n(ttOnHand)}本</div>
+            </div>
+            {stocked.length ? (
+              <div className="table-wrap" style={{ marginTop: 8 }}><table>
+                <thead><tr><th>番号</th><th>完成日</th><th className="num">残量</th><th>引取期限</th></tr></thead>
+                <tbody>{stocked.map((b) => <tr key={b.id}><td>{b.batchNo}</td><td>{formatJa(b.completedOn)}</td><td className="num"><b>{n(b.remaining)}</b> / {n(b.bottles)}</td><td>{formatJa(b.takeBackDeadline)}</td></tr>)}</tbody>
+              </table></div>
+            ) : <p className="small">まだ原酒の登録がありません。すでに蔵にある原酒は、下の「蔵にある原酒を登録」から入れてください。仕込みを発注した分は、完成したときに「完成・保管中」にすると残量になります。</p>}
+            <p className="small muted" style={{ marginBottom: 0 }}>残量は、TTへの入荷・酒造からの直送で自動で減ります。実際とずれたら、下の仕込みの表の「残量を修正」で直せます。</p>
+            <details style={{ marginTop: 8 }}>
+              <summary><b>蔵にある原酒を登録</b> <span className="small muted">（仕込み発注を通していない分・システムを使い始める前からある分）</span></summary>
+              <ActionForm action={registerExistingStockAction} style={{ marginTop: 8 }} confirm="蔵にある原酒として登録します。よろしいですか？（作業ログに残ります）">
+                <div className="inline">
+                  <label>完成日<input type="date" name="completedOn" max={today} required /></label>
+                  <label>仕込んだ本数（720ml換算）<input type="number" name="bottles" min={1} max={1000000} required style={{ width: 130 }} /></label>
+                  <label>今の残量（空欄なら同じ）<input type="number" name="remaining" min={0} max={1000000} style={{ width: 130 }} /></label>
+                  <label>メモ<input name="note" placeholder="例: 2026年仕込み分" style={{ width: 200 }} /></label>
+                  <button>登録</button>
+                </div>
+                <p className="small muted" style={{ margin: "4px 0 0" }}>引取期限は完成日から{s.takeBackMonths}か月で自動計算します。</p>
+              </ActionForm>
+            </details>
+          </div>
+        );
+      })()}
 
       <h2>需給見通し（720ml換算・本）</h2>
       <p className="small muted">

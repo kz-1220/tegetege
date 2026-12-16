@@ -101,3 +101,21 @@ export async function setBatchRemaining(store: Store, id: string, remaining: num
   await audit(store, { ...who, action: "原酒の残量を修正", summary: `${b.batchNo}: ${b.remaining}本 → ${remaining}本（${reason.trim()}）`, detail: { before: b, after: next, reason } });
   return next;
 }
+
+/** すでに蔵にある原酒を、完成済みの仕込みとして登録（仕込み発注を経ていない在庫・システム導入前の分など） */
+export async function registerExistingStock(store: Store, p: { completedOn: string; bottles: number; remaining: number; note: string }, who: { actor: string; role: string }) {
+  const s = await store.getSettings();
+  requireDate(p.completedOn, "完成日"); notFuture(p.completedOn, todayJST(), "完成日");
+  intIn(p.bottles, 1, 1_000_000, "仕込んだ本数");
+  intIn(p.remaining, 0, p.bottles, "今の残量");
+  const b: Batch = {
+    id: crypto.randomUUID(), batchNo: await nextBatchNo(store, todayJST()), plannedDate: p.completedOn, expectedCompletion: p.completedOn,
+    bottles: p.bottles, status: p.remaining === 0 ? "引取完了" : "完成・保管中", completedOn: p.completedOn,
+    takeBackDeadline: addMonthsDate(p.completedOn, s.takeBackMonths), remaining: p.remaining, orderIssuedAt: null, kuraAcceptedAt: null,
+    note: p.note || "蔵にある原酒を登録",
+  };
+  await store.saveBatch(b);
+  const { audit } = await import("./audit");
+  await audit(store, { ...who, action: "蔵にある原酒を登録", summary: `${b.batchNo}: 完成 ${p.completedOn}・${p.bottles}本（残量 ${p.remaining}本）`, detail: { batch: b } });
+  return b;
+}

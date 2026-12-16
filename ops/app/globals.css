@@ -139,3 +139,4 @@ form.act-row .act-fields { display: flex; flex-wrap: wrap; gap: 8px 14px; }
 form.act-row textarea { width: 100%; }
 form.act-row > button, form.act-row fieldset > button { width: 100%; }
 @media (max-width: 700px) { form.act-row { grid-template-columns: 1fr; } form.act-row .act-label { padding-top: 0; } }
+.filters-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

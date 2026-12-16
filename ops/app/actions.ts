@@ -104,7 +104,7 @@ export async function markShippedAction(f: FormData) {
 
 export async function approveCustomerAction(f: FormData) {
   await requireRole("admin");
-  return run("/admin/customers?done=%E5%8F%96%E5%BC%95%E6%89%BF%E8%AA%8D%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F%EF%BC%88%E3%81%8A%E5%AE%A2%E6%A7%98%E3%81%B8%E9%80%9A%E7%9F%A5%EF%BC%89", () => svc.approveCustomer(getStore(), str(f, "id")), undefined, { f, name: "approveCustomerAction" });
+  return run(`/admin/customers/${str(f, "id")}?done=%E5%8F%96%E5%BC%95%E6%89%BF%E8%AA%8D%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F%EF%BC%88%E3%81%8A%E5%AE%A2%E6%A7%98%E3%81%B8%E9%80%9A%E7%9F%A5%EF%BC%89`, () => svc.approveCustomer(getStore(), str(f, "id")), undefined, { f, name: "approveCustomerAction" });
 }
 export async function saveCustomerAction(f: FormData) {
   await requireRole("admin");
@@ -122,7 +122,7 @@ export async function saveCustomerAction(f: FormData) {
   const errs = [...(v.ok ? [] : v.errors), ...errors];
   if (usual.some((i) => !Number.isInteger(i.quantity) || i.quantity < 0 || i.quantity > 9999)) errs.push("「いつもの」の本数は0〜9,999の整数で入力してください");
   if (!v.ok || errs.length) return { error: errs.join(" ／ ") };
-  return run("/admin/customers", async () => {
+  return run(`/admin/customers/${str(f, "id")}`, async () => {
     const removed = rows.filter((r) => r.remove && r.id).map((r) => r.id);
     if (removed.length && (await store.listOrders()).some((o) => o.shopId && removed.includes(o.shopId)))
       throw new Error("注文のある店舗は削除できません（配送先のチェックを外してください）");
@@ -385,7 +385,7 @@ export async function toggleTastingAction(f: FormData) {
 }
 export async function toggleListedAction(f: FormData) {
   await requireRole("admin");
-  return run("/admin/customers?done=%E5%85%AC%E5%BC%8F%E3%82%B5%E3%82%A4%E3%83%88%E3%81%B8%E3%81%AE%E6%8E%B2%E8%BC%89%E3%82%92%E5%88%87%E3%82%8A%E6%9B%BF%E3%81%88%E3%81%BE%E3%81%97%E3%81%9F", async () => {
+  return run(`/admin/customers/${str(f, "id")}?done=%E5%85%AC%E5%BC%8F%E3%82%B5%E3%82%A4%E3%83%88%E3%81%B8%E3%81%AE%E6%8E%B2%E8%BC%89%E3%82%92%E5%88%87%E3%82%8A%E6%9B%BF%E3%81%88%E3%81%BE%E3%81%97%E3%81%9F`, async () => {
     const c = await getStore().getCustomer(str(f, "id"));
     if (!c) return;
     const shopId = str(f, "shopId");
@@ -523,4 +523,13 @@ export async function setBatchRemainingAction(f: FormData) {
   try { await prodSvc.setBatchRemaining(getStore(), str(f, "id"), num(f, "remaining"), str(f, "reason"), who); }
   catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
   back(`/admin/production?done=${encodeURIComponent("原酒の残量を修正しました")}`);
+}
+export async function registerExistingStockAction(f: FormData) {
+  await requireRole("admin");
+  const who = await currentActor();
+  const bottles = num(f, "bottles");
+  try {
+    await prodSvc.registerExistingStock(getStore(), { completedOn: str(f, "completedOn"), bottles, remaining: str(f, "remaining") ? num(f, "remaining") : bottles, note: str(f, "note") }, who);
+  } catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
+  back(`/admin/production?done=${encodeURIComponent("蔵にある原酒を登録しました")}`);
 }
