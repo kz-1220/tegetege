@@ -36,6 +36,8 @@ describe("お問い合わせ", () => {
     const s = new MemoryStore(seedData());
     for (let i = 0; i < 3; i++) await receiveInquiry(s, base);
     await receiveInquiry(s, base);
-    expect((await last(s)).spamReason).toContain("複数回");
+    // 同じミリ秒に保存されると並び順が決まらないため、件数で確かめる
+    const all = await s.listInquiries();
+    expect(all.filter((x) => x.spamReason.includes("複数回")).length).toBe(1);
   });
 });

@@ -11,7 +11,7 @@ const ITEMS: { href: string; label: string; match: (p: string) => boolean }[] = 
   { href: "/admin/inquiries", label: "お問い合わせ", match: (p) => p.startsWith("/admin/inquiries") },
   { href: "/admin/production", label: "仕込み計画", match: (p) => p.startsWith("/admin/production") },
   { href: "/admin/stock", label: "TT在庫", match: (p) => p.startsWith("/admin/stock") },
-  { href: "/admin/summary", label: "月次集計・予測", match: (p) => p.startsWith("/admin/summary") },
+  { href: "/admin/summary", label: "集計・グラフ", match: (p) => p.startsWith("/admin/summary") },
   { href: "/admin/settings", label: "設定", match: (p) => p.startsWith("/admin/settings") },
   { href: "/admin/logs", label: "作業ログ", match: (p) => p.startsWith("/admin/logs") },
 ];

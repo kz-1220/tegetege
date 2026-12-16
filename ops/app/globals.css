@@ -145,3 +145,38 @@ form.act-row textarea { width: 100%; }
 form.act-row > button, form.act-row fieldset > button { width: 100%; }
 @media (max-width: 700px) { form.act-row { grid-template-columns: 1fr; } form.act-row .act-label { padding-top: 0; } }
 .filters-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* グラフ（集計・グラフ画面） */
+.viz { position: relative; }
+.viz-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.viz-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.viz-legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.viz-legend i.fc { border: 1.5px solid var(--muted); background: repeating-linear-gradient(45deg, transparent 0 3px, rgba(122,112,101,.45) 3px 4.5px); }
+.viz-plot { position: relative; }
+.viz-plot svg { width: 100%; height: auto; display: block; overflow: visible; }
+.viz-grid { stroke: #EFE7D6; stroke-width: 1; }
+.viz-base { stroke: #CFC3A8; stroke-width: 1; }
+.viz-div { stroke: #B8AC93; stroke-width: 1; stroke-dasharray: 3 3; }
+.viz-ax { font-size: 11px; fill: var(--muted); }
+.viz-hover { fill: rgba(240,179,35,.12); }
+.viz-tip { position: absolute; top: 0; transform: translateX(-50%); background: var(--paper); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px rgba(42,38,34,.12); padding: 8px 10px; font-size: 12px; pointer-events: none; white-space: nowrap; z-index: 2; }
+.viz-tip-h { color: var(--muted); margin-bottom: 4px; }
+.viz-tip-r { display: flex; align-items: center; gap: 6px; }
+.viz-tip-r i { width: 10px; height: 2px; border-radius: 1px; display: inline-block; }
+.viz-tip-r b { font-variant-numeric: tabular-nums; }
+.viz-tip-r span { color: var(--muted); }
+.viz-tip-r.tot { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; padding-left: 16px; }
+.viz-table { margin-top: 8px; font-size: 12px; }
+.viz-table summary { cursor: pointer; color: var(--muted); }
+.barlist { display: grid; gap: 8px; }
+.barlist-row { display: grid; grid-template-columns: minmax(90px, 34%) 1fr; gap: 10px; align-items: center; font-size: 13px; }
+.barlist-lb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barlist-lb small { color: var(--muted); }
+.barlist-track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.barlist-track span { height: 14px; border-radius: 0 4px 4px 0; min-width: 2px; flex: none; }
+.barlist-track b { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+@media (max-width: 720px) {
+  .grid.cols-2.viz-pair { grid-template-columns: 1fr; }
+  .viz-plot { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .viz-plot svg { min-width: 600px; }
+}
