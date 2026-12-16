@@ -19,6 +19,8 @@ export interface Store {
   getInstructionByOrder(orderId: string): Promise<ShippingInstruction | null>;
   saveInstruction(i: ShippingInstruction): Promise<void>;
   listReceipts(): Promise<StockReceipt[]>;
+  updateReceipt(r: StockReceipt): Promise<void>;
+  deleteReceipt(id: string): Promise<void>;
   addReceipt(r: StockReceipt): Promise<void>;
   getForecast(): Promise<ForecastRow[]>;
   saveForecast(rows: ForecastRow[]): Promise<void>;

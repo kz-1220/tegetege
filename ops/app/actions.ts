@@ -14,6 +14,7 @@ import { EQ720 } from "@/lib/types";
 import * as prodSvc from "@/lib/production-service";
 import * as tasting from "@/lib/tastings";
 import * as del from "@/lib/deletion";
+import * as stockOps from "@/lib/stock-ops";
 import { attachPhotos, readItems, toShops, validateCompanyEdit, validateAdminCustomer, validateShopRows, type ShopRow } from "@/lib/admin-ops";
 import { syncLegacy } from "@/lib/shops";
 
@@ -497,4 +498,22 @@ export async function deleteCustomerAction(f: FormData) {
 export async function deleteTastingAction(f: FormData) {
   await requireRole("admin");
   return runDelete("/admin/tastings", "試飲の申込を削除しました（内容は作業ログに残っています）", (who) => del.deleteTasting(getStore(), str(f, "id"), who));
+}
+
+// ---- TT在庫の入荷履歴（1件ずつ修正・削除。作業ログに残す） ----
+export async function editReceiptAction(f: FormData) {
+  await requireRole("admin");
+  const who = await currentActor();
+  let msg = "入荷履歴を修正しました";
+  try {
+    const r = await stockOps.editReceipt(getStore(), str(f, "id"), {
+      product: str(f, "product") as ProductCode, quantity: num(f, "quantity"), receivedOn: str(f, "receivedOn"), note: str(f, "note"),
+    }, who);
+    if (r.returnedToBatch) msg += `（減らした ${r.returnedToBatch}本分は、原酒の残量へは自動で戻していません。必要なら仕込み計画で確認してください）`;
+  } catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
+  back(`/admin/stock?done=${encodeURIComponent(msg)}`);
+}
+export async function deleteReceiptAction(f: FormData) {
+  await requireRole("admin");
+  return runDelete("/admin/stock", "入荷履歴を削除しました（内容は作業ログに残っています）", (who) => stockOps.deleteReceipt(getStore(), str(f, "id"), who));
 }

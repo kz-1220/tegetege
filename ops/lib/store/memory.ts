@@ -48,6 +48,8 @@ export class MemoryStore implements Store {
   async saveInstruction(i: ShippingInstruction) { upsert(this.data.instructions, i); }
   async listReceipts() { return clone(this.data.receipts); }
   async addReceipt(r: StockReceipt) { this.data.receipts.push(clone(r)); }
+  async updateReceipt(r: StockReceipt) { upsert(this.data.receipts, r); }
+  async deleteReceipt(id: string) { this.data.receipts = this.data.receipts.filter((x) => x.id !== id); }
   async getForecast() { return clone(this.data.forecast); }
   async saveForecast(rows: ForecastRow[]) {
     for (const r of rows) {

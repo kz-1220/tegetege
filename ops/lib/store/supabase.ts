@@ -145,6 +145,10 @@ export class SupabaseStore implements Store {
       id: r.id, product: r.product, quantity: r.quantity, received_on: r.receivedOn, note: r.note,
     }));
   }
+  async updateReceipt(r: StockReceipt) {
+    check(await this.db.from("stock_receipts").update({ product: r.product, quantity: r.quantity, received_on: r.receivedOn, note: r.note }).eq("id", r.id));
+  }
+  async deleteReceipt(id: string) { check(await this.db.from("stock_receipts").delete().eq("id", id)); }
   async getForecast() {
     return (check(await this.db.from("forecasts").select("*").order("month")) as Row[]).map((r) => ({
       month: r.month, product: r.product, quantity: r.quantity,
