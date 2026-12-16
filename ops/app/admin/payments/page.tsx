@@ -64,7 +64,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
                 </> : <span className="small muted">充当できる未入金の注文がありません</span>}
               </ActionForm>
               <ActionForm action={dismissTxAction} className="inline" style={{ marginTop: 4 }}>
-                <input type="hidden" name="txId" value={t.id} /><input name="note" placeholder="対応メモ（返金済み等）" />
+                <input type="hidden" name="txId" value={t.id} /><textarea name="note" rows={1} placeholder="対応メモ（返金済み等）" />
                 <button className="secondary">対応済みにする</button>
               </ActionForm>
             </div>

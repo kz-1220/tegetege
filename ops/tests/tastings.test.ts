@@ -82,3 +82,13 @@ describe("試飲のアラートと手動登録", () => {
     await expect(createTasting(s, input, { lineUserId: null, source: "管理画面", shipDate: addDays(todayJST(), 2) })).rejects.toThrow("未来");
   });
 });
+
+describe("手動登録の電話", () => {
+  it("管理画面の手動登録では電話なしでもよい（お客様のフォームでは必須）", async () => {
+    const { validateTastingInput } = await import("@/lib/tasting-form");
+    const i = { ...input, phone: "", confirmBusiness: true, confirmAdult: true };
+    expect(validateTastingInput(i, false)).toEqual([]);
+    expect(validateTastingInput(i, true).join()).toContain("電話番号");
+    expect(validateTastingInput({ ...i, phone: "なし" }, false).join()).toContain("電話番号");
+  });
+});

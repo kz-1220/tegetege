@@ -20,7 +20,8 @@ export function validateTastingInput(i: TastingFormInput, requireConfirm = true)
   if (!i.shopName) e.push("店名を入力してください");
   if (!SHOP_CATEGORIES.includes(i.category as never)) e.push("業態を選んでください");
   if (!i.contactName) e.push("ご担当者名を入力してください");
-  if (!phoneOk(i.phone)) e.push("電話番号の形式が正しくありません");
+  // お客様のフォームでは必須。管理画面の手動登録では任意（ない場合はメモに書く）
+  if (requireConfirm ? !phoneOk(i.phone) : i.phone.trim() !== "" && !phoneOk(i.phone)) e.push("電話番号の形式が正しくありません（数字とハイフン。ない場合は空欄にしてメモに書いてください）");
   if (!/^\d{3}-?\d{4}$/.test(i.postalCode)) e.push("郵便番号は7桁で入力してください");
   if (!PREFECTURES.includes(i.prefecture)) e.push("都道府県を選んでください");
   if (!i.address) e.push("住所（市区町村以降）を入力してください");

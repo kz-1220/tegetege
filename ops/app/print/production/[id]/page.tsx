@@ -30,7 +30,7 @@ export default async function PrintProductionOrder({ params }: { params: Promise
           <tr><th>仕込み開始予定</th><td>{formatJa(b.plannedDate)}</td></tr>
           <tr><th>完成予定</th><td>{formatJa(b.expectedCompletion)}</td></tr>
           <tr><th>引取期限</th><td>完成日から {s.takeBackMonths} か月以内</td></tr>
-          <tr><th>備考</th><td>{b.note}</td></tr>
+          <tr><th>備考</th><td style={{ whiteSpace: "pre-wrap" }}>{b.note}</td></tr>
         </tbody>
       </table>
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 48 }}>

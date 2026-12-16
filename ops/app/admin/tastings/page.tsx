@@ -54,12 +54,12 @@ export default async function Tastings({ searchParams }: { searchParams: Promise
             <label>店名<span style={{ color: "var(--red)" }}> *</span><input name="shopName" style={{ width: "100%" }} /></label>
             <label>業態<span style={{ color: "var(--red)" }}> *</span><select name="category" defaultValue="" style={{ width: "100%" }}><option value="">選んでください</option>{SHOP_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></label>
             <label>担当者<span style={{ color: "var(--red)" }}> *</span><input name="contactName" style={{ width: "100%" }} /></label>
-            <label>電話<span style={{ color: "var(--red)" }}> *</span><input name="phone" style={{ width: "100%" }} /></label>
+            <label>電話（任意）<input name="phone" style={{ width: "100%" }} /></label>
             <label>郵便番号<span style={{ color: "var(--red)" }}> *</span><input name="postalCode" placeholder="530-0001" style={{ width: "100%" }} /></label>
             <label>都道府県<span style={{ color: "var(--red)" }}> *</span><select name="prefecture" defaultValue="" style={{ width: "100%" }}><option value="">選んでください</option>{PREFECTURES.map((p) => <option key={p}>{p}</option>)}</select></label>
           </div>
           <label style={{ display: "block", marginTop: 6 }}>住所（市区町村以降）<span style={{ color: "var(--red)" }}> *</span><input name="address" style={{ width: "100%" }} /></label>
-          <label style={{ display: "block", marginTop: 6 }}>メモ<input name="note" style={{ width: "100%" }} /></label>
+          <label style={{ display: "block", marginTop: 6 }}>メモ（電話がない場合の連絡方法など。改行できます）<textarea name="note" rows={3} style={{ width: "100%" }} /></label>
           <div className="grid cols-4" style={{ marginTop: 6 }}>
             <label>申込日<input type="date" name="createdOn" defaultValue={today} max={today} style={{ width: "100%" }} /></label>
             <label>発送日（発送済みなら）<input type="date" name="shipDate" max={today} style={{ width: "100%" }} /></label>
@@ -85,8 +85,9 @@ function TastingCard({ t, today, customer, alert }: { t: Tasting; today: string;
           <b style={{ fontSize: 16 }}>{t.shopName}</b> <span className="badge">{t.category}</span> <span className={`badge ${badge(t.status)}`}>{LABEL[t.status]}</span> <Sample on={t.sample} />{" "}
           {t.lineUserId ? <span className="badge">LINE</span> : <span className="badge b-要確認">LINEなし（{t.source}）</span>}{" "}
           {customer && <span className="badge b-入金確認済">取引登録済: {customer}</span>}
-          <div className="small muted">〒{t.postalCode} {t.prefecture}{t.address} ／ 担当 {t.contactName}（{t.phone}）</div>
-          <div className="small">送る本数: {t.items.map((i) => `${PRODUCTS[i.product]}×${i.quantity}`).join("、")}{t.note && ` ／ お客様のメモ: ${t.note}`}</div>
+          <div className="small muted">〒{t.postalCode} {t.prefecture}{t.address} ／ 担当 {t.contactName}{t.phone && `（${t.phone}）`}</div>
+          <div className="small">送る本数: {t.items.map((i) => `${PRODUCTS[i.product]}×${i.quantity}`).join("、")}{!t.phone && <span style={{ color: "var(--red)" }}>　電話なし（メモを確認）</span>}</div>
+          {t.note && <div className="small" style={{ whiteSpace: "pre-wrap", marginTop: 2 }}>メモ: {t.note}</div>}
           <div className="small" style={{ marginTop: 4 }}>
             申込 {formatJa(t.createdAt.slice(0, 10))}
             {t.shipDate && <> → 発送 {formatJa(t.shipDate)}{t.trackingNo && `（伝票 ${t.trackingNo}）`}</>}
@@ -124,20 +125,20 @@ function TastingCard({ t, today, customer, alert }: { t: Tasting; today: string;
       {t.status === "発送済" && (
         <ActionForm action={markTastingFollowedAction} className="inline" style={{ marginTop: 8 }}>
           <input type="hidden" name="id" value={t.id} />
-          <input name="note" placeholder="電話などでのフォロー内容（例: 12/20 電話。好評）" style={{ width: 320 }} />
+          <textarea name="note" rows={2} placeholder="電話などでのフォロー内容（例: 12/20 電話。好評）" style={{ width: 360 }} />
           <button className="secondary">フォロー済にする（LINE以外で連絡した）</button>
         </ActionForm>
       )}
       {["申込", "発送準備"].includes(t.status) && (
         <ActionForm action={declineTastingAction} className="inline" style={{ marginTop: 8 }} confirm={`${t.shopName} 様の試飲を見送りにします。お客様へは自動でお知らせしません。よろしいですか？`}>
           <input type="hidden" name="id" value={t.id} />
-          <input name="reason" placeholder="見送りの理由（社内メモ）" style={{ width: 240 }} />
+          <textarea name="reason" rows={2} placeholder="見送りの理由（社内メモ）" style={{ width: 300 }} />
           <button className="secondary">見送りにする</button>
         </ActionForm>
       )}
       <ActionForm action={saveTastingNoteAction} className="inline" style={{ marginTop: 8 }}>
         <input type="hidden" name="id" value={t.id} />
-        <input name="adminNote" defaultValue={t.adminNote} placeholder="社内メモ（感想・次の連絡など）" style={{ width: 360 }} />
+        <textarea name="adminNote" rows={Math.max(2, t.adminNote.split("\n").length)} defaultValue={t.adminNote} placeholder="社内メモ（感想・次の連絡など。改行できます）" style={{ width: 420 }} />
         <button className="secondary">メモを保存</button>
       </ActionForm>
       <details style={{ marginTop: 6 }}>

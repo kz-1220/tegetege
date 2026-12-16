@@ -36,7 +36,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
           <select name="product"><option value="720">720ml</option><option value="1800">1,800ml</option></select>
           <label>本数（棚卸しの調整はマイナス）<input type="number" name="quantity" required min={-100000} max={100000} style={{ width: 120 }} /></label>
           <label>入荷日<input type="date" name="receivedOn" defaultValue={todayJST()} max={todayJST()} /></label>
-          <input name="note" placeholder="メモ（ロット等）" />
+          <textarea name="note" rows={1} placeholder="メモ（ロット等）" />
           <button>記録</button>
         </div>
       </ActionForm>
@@ -46,7 +46,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
           <div className="table-wrap"><table>
             <thead><tr><th>入荷日</th><th>商品</th><th className="num">本数</th><th>メモ</th></tr></thead>
             <tbody>{[...receipts].reverse().map((r) => (
-              <tr key={r.id}><td>{formatJa(r.receivedOn)}</td><td>{PRODUCTS[r.product]}</td><td className="num">{r.quantity}</td><td>{r.note} <Sample on={r.sample} /></td></tr>
+              <tr key={r.id}><td>{formatJa(r.receivedOn)}</td><td>{PRODUCTS[r.product]}</td><td className="num">{r.quantity}</td><td style={{ whiteSpace: "pre-wrap" }}>{r.note} <Sample on={r.sample} /></td></tr>
             ))}</tbody>
           </table></div>
         </div>

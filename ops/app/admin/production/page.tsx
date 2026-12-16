@@ -94,7 +94,7 @@ export default async function Production({ searchParams }: { searchParams: Promi
         <label>完成予定日<input type="date" name="completionDate" defaultValue={addMonthsDate(today, s.productionLeadMonths)} min={today} required /></label>
         <span className="small muted">仕込み予定日は完成予定日の{s.productionLeadMonths}か月前で自動計算</span>
         <label>数量（720ml換算）<input type="number" name="bottles" defaultValue={s.minBatchBottles || ""} min={Math.max(1, s.minBatchBottles)} max={1000000} required style={{ width: 100 }} /></label>
-        <input name="note" placeholder="メモ" /><button className="secondary">追加</button>
+        <textarea name="note" rows={1} placeholder="メモ" /><button className="secondary">追加</button>
       </ActionForm>
 
       <h2>6か月予測（酒造へ毎月末送付）</h2>
