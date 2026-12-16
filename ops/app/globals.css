@@ -220,3 +220,10 @@ button.danger { background: var(--red); border-color: var(--red); color: #fff; }
   .side-btn { width: auto; white-space: nowrap; }
 }
 .new-order > summary { cursor: pointer; }
+.stock-now { margin-bottom: 16px; }
+.stock-now b.big { font-size: 20px; }
+.do-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.do-tabs a { display: block; text-decoration: none; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #fff; }
+.do-tabs a small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+.do-tabs a.on { border-color: var(--ink); background: #fff8e6; box-shadow: inset 0 0 0 1px var(--ink); }
+.do-form > p:first-child { margin-top: 0; }

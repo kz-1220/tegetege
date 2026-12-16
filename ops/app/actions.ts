@@ -188,6 +188,17 @@ export async function addReceiptAction(f: FormData) {
   } catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
   back(`/admin/stock?done=${encodeURIComponent(`${location}の在庫を記録しました（${kind}）`)}`);
 }
+export async function setCountAction(f: FormData) {
+  const as = await requireRole("kura");
+  const who = await currentActor(as === "kura" ? "kura" : "admin");
+  const location = str(f, "location") as StockLocation;
+  let r = { before: 0, after: 0 };
+  try {
+    if (as === "kura" && location !== "酒造") throw new Error("酒造のアカウントでは、酒造の在庫だけ直せます");
+    r = await stockOps.setCount(getStore(), { location, product: str(f, "product") as ProductCode, count: num(f, "count"), day: str(f, "day") || todayJST(), note: str(f, "note") }, who);
+  } catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
+  back(`/admin/stock?done=${encodeURIComponent(`${location}の本数を ${r.before}本 → ${r.after}本 に直しました`)}`);
+}
 // ---- 在庫の移動（酒造と共有） ----
 const transferRun = async (f: FormData, done: string, fn: (who: { actor: string; role: string }) => Promise<unknown>) => {
   const as = await requireRole("kura");

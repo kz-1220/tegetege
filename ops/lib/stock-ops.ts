@@ -166,3 +166,19 @@ export async function cancelTransfer(store: Store, id: string, who: Who) {
   await store.saveTransfer({ ...t, status: "キャンセル" });
   await audit(store, { ...who, action: "在庫の移動を取り消し", summary: `${t.from}→${t.to} ${itemsLabel(t.items)}`, detail: t });
 }
+
+/** 棚卸し：その場所の「正しい本数」を入れると、今の本数との差を調整として記録する（原酒は動かない） */
+export async function setCount(store: Store, p: { location: StockLocation; product: ProductCode; count: number; day: string; note: string }, who: Who) {
+  if (!STOCK_LOCATIONS.includes(p.location)) throw new Error("場所を選んでください");
+  if (!["720", "1800"].includes(p.product)) throw new Error("商品を選んでください");
+  if (!Number.isInteger(p.count) || p.count < 0 || p.count > 1000000) throw new Error("本数は 0 以上の整数で入れてください");
+  checkDay(p.day, "日付");
+  const lv = stockLevels(await store.listReceipts(), await store.listOrders(), p.location)[p.product];
+  const now = lv.available + lv.reserved;
+  if (p.count < lv.reserved) throw new Error(`${p.location}には発送前の注文の引当が ${lv.reserved}本 あるため、それより少なくはできません`);
+  const delta = p.count - now;
+  if (delta === 0) throw new Error(`${p.location}の ${PRODUCTS[p.product]} はすでに ${now}本 です`);
+  await store.addReceipt({ id: crypto.randomUUID(), location: p.location, product: p.product, quantity: delta, receivedOn: p.day, note: `棚卸し ${now}本→${p.count}本${p.note ? `（${p.note}）` : ""}` });
+  await audit(store, { ...who, action: "在庫の記録（棚卸し）", summary: `${p.location} ${PRODUCTS[p.product]} ${now}本→${p.count}本（${p.day}）`, detail: p });
+  return { before: now, after: p.count };
+}

@@ -58,3 +58,18 @@ describe("場所別の在庫", () => {
     expect(defaultShipFrom("東京都渋谷区")).toBe("大阪");
   });
 });
+
+describe("棚卸し（正しい本数を入れる）", () => {
+  it("今の本数との差を記録し、同じ本数・引当より少ない本数はエラー", async () => {
+    const { setCount } = await import("@/lib/stock-ops");
+    const s = new MemoryStore(seedData());
+    const lv = stockLevels(await s.listReceipts(), await s.listOrders(), "大阪")["720"];
+    const now = lv.available + lv.reserved;
+    const r = await setCount(s, { location: "大阪", product: "720", count: now + 5, day: today, note: "" }, who);
+    expect(r).toEqual({ before: now, after: now + 5 });
+    const after = stockLevels(await s.listReceipts(), await s.listOrders(), "大阪")["720"];
+    expect(after.available + after.reserved).toBe(now + 5);
+    await expect(setCount(s, { location: "大阪", product: "720", count: now + 5, day: today, note: "" }, who)).rejects.toThrow("すでに");
+    if (lv.reserved > 0) await expect(setCount(s, { location: "大阪", product: "720", count: lv.reserved - 1, day: today, note: "" }, who)).rejects.toThrow("引当");
+  });
+});
