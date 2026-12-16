@@ -104,43 +104,54 @@ function TastingCard({ t, today, customer, alert }: { t: Tasting; today: string;
           )}
         </div>
       </div>
+      <div className="acts">
       {t.status === "発送準備" && (
-        <ActionForm action={shipTastingAction} className="inline" style={{ marginTop: 8 }} confirm={`${t.shopName} 様の試飲を発送済みにします。TT在庫から出庫し、お客様にLINEでお知らせします。よろしいですか？`}>
+        <ActionForm action={shipTastingAction} className="act-row" confirm={`${t.shopName} 様の試飲を発送済みにします。TT在庫から出庫し、お客様にLINEでお知らせします。よろしいですか？`}>
           <input type="hidden" name="id" value={t.id} />
-          <label>発送日<input type="date" name="shipDate" defaultValue={today} max={today} required /></label>
-          <label>伝票番号（任意）<input name="trackingNo" /></label>
-          <label>到着予定（空欄なら発送日＋{ARRIVAL_DAYS}日）<input type="date" name="arrivalDate" min={today} /></label>
+          <span className="act-label">発送登録</span>
+          <div className="act-fields">
+            <label>発送日<input type="date" name="shipDate" defaultValue={today} max={today} required /></label>
+            <label>伝票番号（任意）<input name="trackingNo" /></label>
+            <label>到着予定（空欄なら発送日＋{ARRIVAL_DAYS}日）<input type="date" name="arrivalDate" min={today} /></label>
+          </div>
           <button>発送済みにする</button>
         </ActionForm>
       )}
       {t.shipDate && (
-        <ActionForm action={setTastingDatesAction} className="inline" style={{ marginTop: 8 }}>
+        <ActionForm action={setTastingDatesAction} className="act-row">
           <input type="hidden" name="id" value={t.id} />
-          <label>発送日<input type="date" name="shipDate" defaultValue={t.shipDate} max={today} required /></label>
-          <label>到着日<input type="date" name="arrivalDate" defaultValue={t.arrivalDate ?? ""} required /></label>
+          <span className="act-label">日付</span>
+          <div className="act-fields">
+            <label>発送日<input type="date" name="shipDate" defaultValue={t.shipDate} max={today} required /></label>
+            <label>到着日<input type="date" name="arrivalDate" defaultValue={t.arrivalDate ?? ""} required /></label>
+            {t.status === "発送済" && <span className="small muted" style={{ alignSelf: "end" }}>フォロー予定は到着日の{FOLLOWUP_DAYS}日後（{t.arrivalDate ? formatJa(addDays(t.arrivalDate, FOLLOWUP_DAYS)) : "—"}）</span>}
+          </div>
           <button className="secondary">日付を修正</button>
-          {t.status === "発送済" && <span className="small muted">フォロー予定は到着日の{FOLLOWUP_DAYS}日後（{t.arrivalDate ? formatJa(addDays(t.arrivalDate, FOLLOWUP_DAYS)) : "—"}）</span>}
         </ActionForm>
       )}
       {t.status === "発送済" && (
-        <ActionForm action={markTastingFollowedAction} className="inline" style={{ marginTop: 8 }}>
+        <ActionForm action={markTastingFollowedAction} className="act-row">
           <input type="hidden" name="id" value={t.id} />
-          <textarea name="note" rows={2} placeholder="電話などでのフォロー内容（例: 12/20 電話。好評）" style={{ width: 360 }} />
-          <button className="secondary">フォロー済にする（LINE以外で連絡した）</button>
+          <span className="act-label">LINE以外でフォロー</span>
+          <textarea name="note" rows={2} placeholder="電話などでのフォロー内容（例: 12/20 電話。好評）" />
+          <button className="secondary">フォロー済にする</button>
         </ActionForm>
       )}
       {["申込", "発送準備"].includes(t.status) && (
-        <ActionForm action={declineTastingAction} className="inline" style={{ marginTop: 8 }} confirm={`${t.shopName} 様の試飲を見送りにします。お客様へは自動でお知らせしません。よろしいですか？`}>
+        <ActionForm action={declineTastingAction} className="act-row" confirm={`${t.shopName} 様の試飲を見送りにします。お客様へは自動でお知らせしません。よろしいですか？`}>
           <input type="hidden" name="id" value={t.id} />
-          <textarea name="reason" rows={2} placeholder="見送りの理由（社内メモ）" style={{ width: 300 }} />
-          <button className="secondary">見送りにする</button>
+          <span className="act-label">見送り</span>
+          <textarea name="reason" rows={2} placeholder="見送りの理由（社内メモ）" />
+          <button className="secondary">見送り</button>
         </ActionForm>
       )}
-      <ActionForm action={saveTastingNoteAction} className="inline" style={{ marginTop: 8 }}>
+      <ActionForm action={saveTastingNoteAction} className="act-row">
         <input type="hidden" name="id" value={t.id} />
-        <textarea name="adminNote" rows={Math.max(2, t.adminNote.split("\n").length)} defaultValue={t.adminNote} placeholder="社内メモ（感想・次の連絡など。改行できます）" style={{ width: 420 }} />
-        <button className="secondary">メモを保存</button>
+        <span className="act-label">社内メモ</span>
+        <textarea name="adminNote" rows={Math.max(2, t.adminNote.split("\n").length)} defaultValue={t.adminNote} placeholder="感想・次の連絡など（改行できます）" />
+        <button className="secondary">保存</button>
       </ActionForm>
+      </div>
       <details style={{ marginTop: 6 }}>
         <summary className="small muted">この試飲の申込を削除</summary>
         <ActionForm action={deleteTastingAction} confirm={`「${t.shopName}」の試飲の申込（${t.status}）を削除します。${t.shipDate ? "TT在庫の出庫記録はそのまま残ります。" : ""}元に戻せません。本当に削除しますか？`} style={{ marginTop: 6 }}>
