@@ -88,6 +88,11 @@ button.warn { background: var(--red); border-color: var(--red); color: #fff; }
 .ship dl { display: grid; grid-template-columns: 76px 1fr; margin: 8px 0; gap: 2px 8px; }
 .ship dt { color: var(--muted); font-size: 12px; } .ship dd { margin: 0; word-break: break-all; }
 .ship form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+/* 縦に並べるフォーム（マイページの注文など） */
+.ship form.stack { display: block; }
+.ship form.stack .field, .ship form.stack .grid { margin-bottom: 10px; }
+.ship form.stack label { display: block; }
+.ship form.stack button { width: 100%; }
 .ship form button { grid-column: 1 / -1; padding: 11px; }
 .ship input { width: 100%; }
 

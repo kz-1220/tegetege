@@ -126,3 +126,22 @@ export function tastingLinkFlex(url: string): messagingApi.FlexMessage {
     },
   };
 }
+
+/** 取引先マイページ（注文履歴・注文）へのリンク */
+export function myPageFlex(title: string, message: string, url: string, button = "マイページを開く"): messagingApi.FlexMessage {
+  return {
+    type: "flex",
+    altText: title,
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box", layout: "vertical", spacing: "sm", contents: [
+          { type: "text", text: title, weight: "bold", size: "lg", color: INK },
+          { type: "text", text: message, size: "sm", color: INK, wrap: true },
+          { type: "text", text: "このリンクは30日間有効です。期限が切れたらメニューからもう一度開いてください。", size: "xs", color: MUTED, wrap: true, margin: "md" },
+        ],
+      },
+      footer: { type: "box", layout: "vertical", contents: [{ type: "button", style: "primary", color: INK, action: { type: "uri", label: button, uri: url } }] },
+    },
+  };
+}

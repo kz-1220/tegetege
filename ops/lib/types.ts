@@ -159,6 +159,9 @@ export interface Settings {
   takeBackMonths: number;
   takeBackWarnDays: number;
   forecastPublishedAt: string | null;
+  /** LINEリッチメニュー（全員用・取引先用）のID。設定から作成 */
+  richMenuGeneralId?: string | null;
+  richMenuBusinessId?: string | null;
   discountMinCases: number; // この数以上で割引（ケース換算）
   discountRate: number; // 0.1
   ttShippingFee: number; // 税抜

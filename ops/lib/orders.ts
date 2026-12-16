@@ -8,11 +8,11 @@ import { computePricing, yen } from "./pricing";
 import { assertTransition } from "./status";
 import { formatJa, todayJST } from "./dates";
 import { parseOrder } from "./parser";
-import { orderFlex, registrationLinkFlex, shopSelectFlex, tastingLinkFlex } from "./flex";
+import { myPageFlex, orderFlex, registrationLinkFlex, shopSelectFlex, tastingLinkFlex } from "./flex";
 import { deliveryShops, findShopInText, fullAddress, shipToLabel, shipToShop } from "./shops";
 import { sendMail } from "./mail";
 import { invoiceEmail } from "./invoice-mail";
-import { registerUrl, tastingUrl } from "./regtoken";
+import { myUrl, registerUrl, tastingUrl } from "./regtoken";
 import { recordCustomerMessage } from "./tastings";
 import { audit } from "./audit";
 import { push, reply, type LineMessage } from "./line";
@@ -142,9 +142,34 @@ export async function handleText(store: Store, lineUserId: string, body: string,
     }
     return reply(store, lineUserId, replyToken, [text("連携コードが見つかりませんでした。コードをご確認のうえ「連携 ABC123」の形でもう一度お送りください。")]);
   }
-  if (!customer || !customer.isBusiness || !customer.isAdultConfirmed)
-    return reply(store, lineUserId, replyToken, [registrationLinkFlex(REGISTRATION_PROMPT, registerUrl(lineUserId), s.tastingEnabled ? tastingUrl(lineUserId) : null)]);
-  if (!customer.approved)
+  const isBusiness = !!customer && customer.isBusiness && customer.isAdultConfirmed;
+  const registration = () => reply(store, lineUserId, replyToken, [registrationLinkFlex(REGISTRATION_PROMPT, registerUrl(lineUserId), s.tastingEnabled ? tastingUrl(lineUserId) : null)]);
+  const pending = () => reply(store, lineUserId, replyToken, [text("お取引登録の確認中です。承認が完了しましたらこちらでお知らせします。")]);
+  // リッチメニュー「事業者の方」: 取引の申し込み（審査）
+  if (/^(事業者の方|事業者|取引申し?込み?|お取引|取引登録|お取引登録)$/.test(trimmed)) {
+    if (!isBusiness) return registration();
+    if (!customer!.approved) return pending();
+    return reply(store, lineUserId, replyToken, [myPageFlex("お取引登録済みです", `${customer!.storeName} 様はお取引登録済みです。注文・注文履歴はマイページからご覧いただけます。`, myUrl(lineUserId))]);
+  }
+  // 取引先メニュー「注文履歴」「注文する」
+  if (/^(注文履歴|マイページ|注文する|発注する|発注)$/.test(trimmed)) {
+    if (!isBusiness) return registration();
+    if (!customer!.approved) return pending();
+    const ordering = !/履歴|マイページ/.test(trimmed);
+    return reply(store, lineUserId, replyToken, [myPageFlex(
+      ordering ? "ご注文" : "注文履歴",
+      ordering ? (s.salesEnabled ? "マイページの注文フォームからご注文いただけます。このトークに「720を6本、来週金曜までに」のように送っても注文できます。" : "ご注文の受付は2027年4月開始予定です。マイページで過去の注文・請求書をご覧いただけます。")
+        : "これまでのご注文・請求書・発送状況をご覧いただけます。",
+      myUrl(lineUserId), ordering && s.salesEnabled ? "注文フォームを開く" : "マイページを開く")]);
+  }
+  // 「お問い合わせ」: 担当者が手動で対応（管理者に通知）
+  if (/^お問い?合わせ$/.test(trimmed)) {
+    await notifyAdmin(store, `お問い合わせ: ${customer?.storeName ?? "（未登録の方）"} がLINEのメニューから「お問い合わせ」を押しました。LINEのチャットで対応してください。`);
+    return reply(store, lineUserId, replyToken, [text("お問い合わせありがとうございます。ご用件をこのトークにお送りください。担当者が確認してご連絡します。")]);
+  }
+  // 一般のお客様（事業者登録のない方）の自由なメッセージには自動で返信しない（担当者がLINEのチャットで対応）
+  if (!isBusiness) return;
+  if (!customer!.approved)
     return reply(store, lineUserId, replyToken, [text("お取引登録の確認中です。承認が完了しましたらこちらでお知らせします。")]);
   if (!s.salesEnabled && !opt.bypassSalesGate) return reply(store, lineUserId, replyToken, [text(LICENSE_MESSAGE)]);
 
@@ -399,8 +424,11 @@ export async function approveCustomer(store: Store, id: string) {
   if (!c.isBusiness || !c.isAdultConfirmed) throw new Error("事業者・20歳以上の確認が済んでいません");
   const s = await store.getSettings();
   await store.saveCustomer({ ...c, approved: true });
+  // LINEのメニューを取引先用（注文する・注文履歴・試飲・お問い合わせ）に切り替える
+  const { linkBusinessMenu } = await import("./richmenu");
+  await linkBusinessMenu(store, c.lineUserId);
   await push(store, c.lineUserId, [text(
-    `${c.storeName} 様、お取引登録を承認しました。TEGETEGEをよろしくお願いいたします。\n` +
+    `${c.storeName} 様、お取引登録を承認しました。TEGETEGEをよろしくお願いいたします。\n下のメニューが取引先用に変わりました。「注文履歴」からマイページ（注文・請求書）を開けます。\n` +
     (s.salesEnabled
       ? "ご注文はこちらのLINEに「720を6本、来週金曜までに」のようにお送りください。"
       : "ご注文の受付は2027年4月開始予定です。開始時にお知らせします。") + "\n" + AGE_NOTICE)]);
@@ -433,7 +461,7 @@ export async function createTastingOrder(store: Store, c: Customer, s: Settings)
  * mode=ask: 「承認待ち」で作り、LINEで注文書を送ってお客様に承認してもらう（LINE連携済みのみ）。
  */
 export async function createOrderByAdmin(store: Store, p: {
-  customerId: string; shopId: string; items: OrderItem[]; desiredDate: string | null; adminNote: string; mode: "confirm" | "ask";
+  customerId: string; shopId: string; items: OrderItem[]; desiredDate: string | null; adminNote: string; mode: "confirm" | "ask"; sourceText?: string;
 }): Promise<Order> {
   const s = await store.getSettings();
   if (!s.salesEnabled) throw new Error("販売受付がオフです（設定 > LINEからの注文受付）。免許取得後にオンにしてください");
@@ -454,7 +482,7 @@ export async function createOrderByAdmin(store: Store, p: {
       desiredDate: p.desiredDate, estimatedDate: null, route, routeOverridden: false, status: "承認待ち",
       stockReserved: false, subtotal: 0, discount: 0, shippingFee: 0, tax: 0, total: 0, payRef: "",
       paymentDeadline: null, paidAmount: 0, paidAt: null, reminderSentAt: null, stripePaymentIntentId: null,
-      sourceText: "（管理画面から入力）", parser: "manual", shipDate: null, trackingNo: null, adminNote: p.adminNote,
+      sourceText: p.sourceText ?? "（管理画面から入力）", parser: "manual", shipDate: null, trackingNo: null, adminNote: p.adminNote,
       createdAt: now(), updatedAt: now(),
     }, s, today),
   };
@@ -466,4 +494,34 @@ export async function createOrderByAdmin(store: Store, p: {
   const r = await confirmOrder(store, order, c);
   await push(store, c.lineUserId, [text(r.message)]);
   return r.order;
+}
+
+/** 友だち追加（ブロック解除を含む）のあいさつ。一般のお客様と事業者の両方に届く */
+export const GREETING =
+  "友だち追加ありがとうございます！\nとうもろこし焼酎「TEGETEGE」の公式LINEです。新商品やお知らせをお届けします。\n\n" +
+  "飲食店・酒販店など事業者の方は、下のメニュー「事業者の方」からお取引をお申し込みください。内容を確認のうえ、こちらのLINEでご連絡します。\n\n" + AGE_NOTICE;
+export async function handleFollow(store: Store, lineUserId: string, replyToken: string | null) {
+  const c = await store.getCustomerByLine(lineUserId);
+  if (c?.approved) {
+    const { linkBusinessMenu } = await import("./richmenu");
+    await linkBusinessMenu(store, lineUserId);
+    return reply(store, lineUserId, replyToken, [text(`${c.storeName} 様、ふたたびのご登録ありがとうございます。下の取引先メニューから注文・注文履歴をご利用いただけます。\n${AGE_NOTICE}`)]);
+  }
+  await audit(store, { actor: "お客様（LINE）", action: "友だち追加", summary: c ? `${c.storeName}（審査中）` : "新しい友だち" });
+  return reply(store, lineUserId, replyToken, [text(GREETING)]);
+}
+
+/** マイページ（LINEから開く取引先のページ）からの注文。その場で確定して請求（LINEでも請求内容を送る） */
+export async function createOrderByCustomer(store: Store, lineUserId: string, p: { shopId: string; items: OrderItem[]; desiredDate: string | null; note: string }) {
+  const c = await store.getCustomerByLine(lineUserId);
+  if (!c || !c.approved) throw new Error("お取引登録が承認されていません");
+  const s = await store.getSettings();
+  if (!s.salesEnabled) throw new Error("ご注文の受付は2027年4月開始予定です");
+  const o = await createOrderByAdmin(store, {
+    customerId: c.id, shopId: p.shopId, items: p.items, desiredDate: p.desiredDate, mode: "confirm",
+    adminNote: p.note ? `お客様のメモ: ${p.note}` : "", sourceText: "（マイページから注文）",
+  });
+  await audit(store, { actor: "お客様（マイページ）", action: "マイページから注文", summary: `${o.orderNo} ${c.storeName}（${o.status}・${o.total.toLocaleString()}円）`, detail: { orderId: o.id } });
+  await notifyAdmin(store, `マイページから注文: ${o.orderNo} ${c.storeName}`);
+  return o;
 }

@@ -1,7 +1,7 @@
 import type { webhook } from "@line/bot-sdk";
 import { verifySignature } from "@/lib/line";
 import { getStore } from "@/lib/store";
-import { handlePostback, handleText } from "@/lib/orders";
+import { handleFollow, handlePostback, handleText } from "@/lib/orders";
 import { recordCustomerMessage } from "@/lib/tastings";
 
 export const runtime = "nodejs";
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
       } else if (ev.type === "postback") {
         await handlePostback(store, userId, ev.postback.data, ev.replyToken ?? null);
       } else if (ev.type === "follow") {
-        await handleText(store, userId, "こんにちは", ev.replyToken ?? null);
+        await handleFollow(store, userId, ev.replyToken ?? null);
       }
     } catch (e) {
       console.error("webhook event failed", e);

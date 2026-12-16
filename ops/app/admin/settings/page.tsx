@@ -1,6 +1,6 @@
 import { ActionForm } from "../../action-form";
 import { getStore } from "@/lib/store";
-import { saveSettingsAction } from "../../actions";
+import { saveSettingsAction, setupRichMenuAction } from "../../actions";
 import { ErrorBox } from "../../ui";
 import { PROVIDERS } from "@/lib/payments/provider";
 
@@ -95,6 +95,18 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </div>
         <button>設定を保存</button>
       </ActionForm>
+      <div className="card" style={{ marginTop: 16 }}>
+        <h2 style={{ marginTop: 0 }}>LINEのメニュー（リッチメニュー）</h2>
+        <div className="grid cols-2">
+          <div><img src="/richmenu/general.png" alt="全員用メニュー" style={{ width: "100%", borderRadius: 6, border: "1px solid var(--line)" }} /><div className="small muted">全員用（友だち追加した方すべて）: TEGETEGEとは／飲めるお店／事業者の方</div></div>
+          <div><img src="/richmenu/business.png" alt="取引先用メニュー" style={{ width: "100%", borderRadius: 6, border: "1px solid var(--line)" }} /><div className="small muted">取引先用（取引承認した方に自動で切り替え）: 注文する／注文履歴／試飲／お問い合わせ</div></div>
+        </div>
+        <p className="small">状態: {s.richMenuGeneralId ? <b style={{ color: "var(--green)" }}>反映済み</b> : <b style={{ color: "var(--red)" }}>まだ反映していません</b>}</p>
+        <p className="small muted">LINE Official Account Manager 側の「リッチメニュー」と「あいさつメッセージ」はオフにしてください（こちらと二重に出ないように）。友だち追加のあいさつはこのシステムが送ります。</p>
+        <ActionForm action={setupRichMenuAction} confirm="LINEのメニューを作成して反映します（作り直す場合は古いメニューを置き換えます）。よろしいですか？">
+          <button>{s.richMenuGeneralId ? "メニューを作り直して反映" : "メニューをLINEに反映"}</button>
+        </ActionForm>
+      </div>
     </>
   );
 }

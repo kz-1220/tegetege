@@ -533,3 +533,23 @@ export async function registerExistingStockAction(f: FormData) {
   } catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
   back(`/admin/production?done=${encodeURIComponent("蔵にある原酒を登録しました")}`);
 }
+
+// ---- LINE リッチメニュー（全員用・取引先用）を作成・反映 ----
+export async function setupRichMenuAction(f: FormData) {
+  await requireRole("admin");
+  const who = await currentActor();
+  let msg = "";
+  try {
+    const { setupRichMenus } = await import("@/lib/richmenu");
+    const base = (process.env.APP_BASE_URL || "").replace(/\/$/, "");
+    if (!base) throw new Error("APP_BASE_URL が設定されていません");
+    const r = await setupRichMenus(getStore(), base);
+    msg = `LINEのメニューを反映しました（取引先用に切り替えた取引先: ${r.linked.length}件）`;
+    await audit(getStore(), { ...who, action: "LINEメニューの反映", summary: msg, detail: { ...r, form: formDetail(f) } });
+  } catch (e) {
+    unstable_rethrow(e);
+    await audit(getStore(), { ...who, action: "LINEメニューの反映", summary: `失敗: ${errorText(e)}` });
+    return { error: errorText(e) };
+  }
+  back(`/admin/settings?done=${encodeURIComponent(msg)}`);
+}
