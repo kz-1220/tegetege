@@ -147,9 +147,9 @@ export async function handleText(store: Store, lineUserId: string, body: string,
   const pending = () => reply(store, lineUserId, replyToken, [text("お取引登録の確認中です。承認が完了しましたらこちらでお知らせします。")]);
   // リッチメニュー「事業者の方」: 取引の申し込み（審査）
   if (/^(事業者の方|事業者|取引申し?込み?|お取引|取引登録|お取引登録)$/.test(trimmed)) {
+    // 一度申し込んだ方（審査中・承認済み）が押しても返信しない
     if (!isBusiness) return registration();
-    if (!customer!.approved) return pending();
-    return reply(store, lineUserId, replyToken, [myPageFlex("お取引登録済みです", `${customer!.storeName} 様はお取引登録済みです。注文・注文履歴はマイページからご覧いただけます。`, myUrl(lineUserId))]);
+    return;
   }
   // 取引先メニュー「注文履歴」「注文する」
   if (/^(注文履歴|マイページ|注文する|発注する|発注)$/.test(trimmed)) {

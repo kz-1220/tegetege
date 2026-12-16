@@ -53,3 +53,14 @@ describe("マイページ", () => {
     expect((await on.listAudit())[0].action).toBe("マイページから注文");
   });
 });
+
+describe("「事業者の方」は一度登録したら返信しない", () => {
+  it("審査中・承認済みの方が押しても何も送らない", async () => {
+    const s = await fresh();
+    for (const c of (await s.listCustomers()).filter((x) => x.lineUserId).slice(0, 2)) {
+      const before = (await s.listOutbox(100)).length;
+      await handleText(s, c.lineUserId!, "事業者の方", null);
+      expect((await s.listOutbox(100)).length).toBe(before);
+    }
+  });
+});
