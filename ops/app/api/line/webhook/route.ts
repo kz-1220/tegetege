@@ -10,6 +10,9 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const body = await req.text();
   if (!verifySignature(body, req.headers.get("x-line-signature"))) {
+    // 原因の切り分け用（値は出さない）。Vercel のログに出る
+    const secret = process.env.LINE_CHANNEL_SECRET ?? "";
+    console.error("LINE webhook: invalid signature", { secretSet: !!secret, secretLength: secret.length, secretTrimmed: secret === secret.trim(), hasSignature: !!req.headers.get("x-line-signature") });
     return new Response("invalid signature", { status: 401 });
   }
   const { events } = JSON.parse(body) as webhook.CallbackRequest;
@@ -37,6 +40,13 @@ export async function POST(req: Request) {
   return Response.json({ ok: true });
 }
 
+/** 設定の確認用（鍵の値は出さず、入っているか・長さだけ） */
 export function GET() {
-  return new Response("TEGETEGE LINE webhook");
+  const secret = process.env.LINE_CHANNEL_SECRET ?? "";
+  const token = process.env.LINE_CHANNEL_ACCESS_TOKEN ?? "";
+  return Response.json({
+    webhook: "TEGETEGE LINE webhook",
+    channelSecret: secret ? { set: true, length: secret.length, looksRight: /^[0-9a-f]{32}$/.test(secret) } : { set: false },
+    accessToken: token ? { set: true, length: token.length, hasSpaces: token !== token.trim() } : { set: false },
+  });
 }
