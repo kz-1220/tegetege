@@ -12,7 +12,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
       <h1>TEGETEGE 受発注 ログイン</h1>
       <ErrorBox error={error} />
       {roles.length > 0 && (
-        <div className="notice">ログイン中: {roles.includes("admin") && <a href="/admin">管理者</a>}{roles.length > 1 && " ／ "}{roles.includes("kura") && <a href="/kura">酒造</a>}
+        <div className="notice">ログイン中: {roles.includes("admin") && <a href="/admin">管理者</a>}{roles.length > 1 && " ／ "}{roles.includes("kura") && <a href="/admin/shipping">酒造</a>}
           <div className="small">別のアカウントでログインしても、ログイン中のアカウントはそのまま残ります（管理者と酒造は同時にログインできます）。</div></div>
       )}
       <ActionForm action={loginAction} className="card">

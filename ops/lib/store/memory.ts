@@ -1,5 +1,5 @@
 import type {
-  BankTransaction, Batch, Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting, AuditEntry, Inquiry } from "../types";
+  BankTransaction, Batch, Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting, AuditEntry, Inquiry, StockTransfer } from "../types";
 import type { Store } from "./types";
 
 export interface MemoryData {
@@ -15,6 +15,7 @@ export interface MemoryData {
   tastings: Tasting[];
   audit?: AuditEntry[];
   inquiries?: Inquiry[];
+  transfers?: StockTransfer[];
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -50,6 +51,8 @@ export class MemoryStore implements Store {
   async listReceipts() { return clone(this.data.receipts); }
   async addReceipt(r: StockReceipt) { this.data.receipts.push(clone(r)); }
   async updateReceipt(r: StockReceipt) { upsert(this.data.receipts, r); }
+  async listTransfers() { return clone((this.data.transfers ?? []).slice().sort((a, b) => b.plannedDate.localeCompare(a.plannedDate))); }
+  async saveTransfer(t: StockTransfer) { this.data.transfers ??= []; upsert(this.data.transfers, t); }
   async deleteReceipt(id: string) { this.data.receipts = this.data.receipts.filter((x) => x.id !== id); }
   async getForecast() { return clone(this.data.forecast); }
   async saveForecast(rows: ForecastRow[]) {

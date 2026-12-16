@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth";
 import { getStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
 import { addDays, addMonths, formatJa, todayJST, weekday } from "@/lib/dates";
@@ -6,6 +7,7 @@ import { StatusBadge, RouteBadge, itemsText } from "../../ui";
 const dateOf = (o: Order) => o.shipDate ?? o.estimatedDate;
 
 export default async function Schedule({ searchParams }: { searchParams: Promise<{ route?: string; view?: string; month?: string }> }) {
+  await requireRole("admin"); // 管理者だけの画面（酒造のアカウントは「酒造と共有」の画面へ）
   const sp = await searchParams;
   const today = todayJST();
   const month = sp.month ?? today.slice(0, 7);

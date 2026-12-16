@@ -1,9 +1,9 @@
 import type { Customer, Order, OrderItem, OrderStatus, ProductCode, Route, Settings, ShippingInstruction } from "./types";
-import { ROUTE_LABEL, EQ720 } from "./types";
+import { ROUTE_LABEL, EQ720, DELIVERY_TIMES, TT_LOCATIONS, type TTLocation } from "./types";
 import type { Store } from "./store/types";
 import { decideRoute, estimateDate, paymentSchedule } from "./routing";
 const estimateDateFor = (r: Route, today: string, s: Settings) => estimateDate(r, today, null, s);
-import { fitsInStock, stockLevels, type StockLevel } from "./stock";
+import { fitsInStock, stockLevels, shipFromOf, defaultShipFrom, type StockLevel, type LocationScope } from "./stock";
 import { computePricing, yen } from "./pricing";
 import { assertTransition } from "./status";
 import { formatJa, todayJST } from "./dates";
@@ -47,9 +47,9 @@ export function priced(o: Order, s: Settings, today = todayJST()): Order {
   };
 }
 
-async function levelsFor(store: Store, excludeId?: string) {
+async function levelsFor(store: Store, excludeId: string | undefined, loc: LocationScope) {
   const [receipts, orders] = await Promise.all([store.listReceipts(), store.listOrders()]);
-  return stockLevels(receipts, orders.filter((o) => o.id !== excludeId));
+  return stockLevels(receipts, orders.filter((o) => o.id !== excludeId), loc);
 }
 
 /** 酒造への出荷指示を作成（入金確認後にのみ呼ぶ） */
@@ -191,6 +191,7 @@ export async function handleText(store: Store, lineUserId: string, body: string,
   const route = decideRoute(items, shop ? fullAddress(shop) : customer.address, s);
   const base: Order = {
     id: crypto.randomUUID(), orderNo: await store.nextOrderNo(today), kind: "通常", customerId: customer.id, shopId: shop?.id ?? null, items,
+    shipFrom: defaultShipFrom(shop ? fullAddress(shop) : customer.address),
     desiredDate: parsed.desiredDate, estimatedDate: null, route, routeOverridden: false, status: "下書き",
     stockReserved: false, subtotal: 0, discount: 0, shippingFee: 0, tax: 0, total: 0, payRef: "",
     paymentDeadline: null, paidAmount: 0, paidAt: null, reminderSentAt: null, stripePaymentIntentId: null,
@@ -225,7 +226,7 @@ export async function handlePostback(store: Store, lineUserId: string, data: str
     const shop = deliveryShops(customer).find((x) => x.id === params.get("shop"));
     if (!shop) return reply(store, lineUserId, replyToken, [text("店舗が見つかりません。")]);
     const today = todayJST();
-    const routed = { ...order, shopId: shop.id, route: decideRoute(order.items, fullAddress(shop), s) };
+    const routed = { ...order, shopId: shop.id, route: decideRoute(order.items, fullAddress(shop), s), shipFrom: defaultShipFrom(fullAddress(shop)) };
     const next = { ...priced(routed, s, today), status: "承認待ち" as OrderStatus, updatedAt: now() };
     await store.saveOrder(next);
     return reply(store, lineUserId, replyToken, [orderFlex(next, customer, s, paymentSchedule(next.route, today, next.desiredDate, s).adjusted)]);
@@ -246,7 +247,7 @@ export async function handlePostback(store: Store, lineUserId: string, data: str
 
 /** お客様の承認: 在庫引当 → 入金待ち（請求）、TT在庫不足は要確認 */
 export async function confirmOrder(store: Store, order: Order, customer: Customer): Promise<{ order: Order; message: string }> {
-  const out = confirmOutcome(order.route, order.items, await levelsFor(store, order.id));
+  const out = confirmOutcome(order.route, order.items, await levelsFor(store, order.id, shipFromOf(order)));
   assertTransition(order.status, out.status);
   if (out.status === "要確認") {
     const next = { ...order, status: out.status, updatedAt: now() };
@@ -266,7 +267,7 @@ export async function markPaid(store: Store, id: string, amount: number, source:
   let next: Order = { ...o, status: "入金確認済", paidAmount: Math.max(o.paidAmount, amount), paidAt: now(), updatedAt: now(),
     adminNote: [o.adminNote, `入金確認: ${source}`].filter(Boolean).join(" / ") };
   if (o.route === "TT" && !o.stockReserved) {
-    if (fitsInStock(o.items, await levelsFor(store, id))) next = { ...next, stockReserved: true };
+    if (fitsInStock(o.items, await levelsFor(store, id, shipFromOf(o)))) next = { ...next, stockReserved: true };
     else await notifyAdmin(store, `${o.orderNo} は入金済みですがTT在庫が不足しています。酒造直送への切替等を行ってください。`);
   }
   await store.saveOrder(next);
@@ -287,7 +288,7 @@ export async function changeStatus(store: Store, id: string, to: OrderStatus) {
     const c = await store.getCustomer(o.customerId);
     if (!c) throw new Error("取引先が見つかりません");
     assertTransition(o.status, to);
-    const reserve = o.route === "TT" && (o.stockReserved || fitsInStock(o.items, await levelsFor(store, id)));
+    const reserve = o.route === "TT" && (o.stockReserved || fitsInStock(o.items, await levelsFor(store, id, shipFromOf(o))));
     if (o.route === "TT" && !reserve) throw new Error("TT在庫が不足しています。酒造直送への切替か分割を行ってください");
     const r = await requestPayment(store, o, c, reserve);
     await push(store, c.lineUserId, [text(r.message)]);
@@ -316,14 +317,14 @@ export async function overrideRoute(store: Store, id: string, route: Route) {
     if (route === "KURA") { await store.saveOrder(next); await ensureInstruction(store, next, c); }
     else {
       await cancelInstruction(store, id);
-      if (!fitsInStock(next.items, await levelsFor(store, id))) throw new Error("TT在庫が不足しています");
+      if (!fitsInStock(next.items, await levelsFor(store, id, shipFromOf(next)))) throw new Error("TT在庫が不足しています");
       await store.saveOrder({ ...next, stockReserved: true });
     }
     return next;
   }
   if (route === "TT") {
     await cancelInstruction(store, id);
-    if (!fitsInStock(next.items, await levelsFor(store, id))) {
+    if (!fitsInStock(next.items, await levelsFor(store, id, shipFromOf(next)))) {
       next = { ...priced(next, s), status: "要確認" };
       await store.saveOrder(next);
       return next;
@@ -341,7 +342,7 @@ export async function splitOrder(store: Store, id: string) {
   const s = await store.getSettings();
   const c = await store.getCustomer(o.customerId);
   if (!c) throw new Error("取引先が見つかりません");
-  const levels = await levelsFor(store, id);
+  const levels = await levelsFor(store, id, shipFromOf(o));
   const ttItems: OrderItem[] = [], kuraItems: OrderItem[] = [];
   for (const i of o.items) {
     const tt = Math.min(i.quantity, Math.max(0, levels[i.product].available));
@@ -373,7 +374,7 @@ export async function updateOrderDetails(store: Store, id: string, items: OrderI
   // 入金済みの注文は金額を変えない（数量は上で止めている）
   let next: Order = o.paidAt ? { ...o, desiredDate, adminNote, updatedAt: now() }
     : { ...priced({ ...o, items, desiredDate }, s), adminNote, updatedAt: now() };
-  if (o.stockReserved && !fitsInStock(items, await levelsFor(store, id))) next = { ...next, stockReserved: false, status: "要確認" };
+  if (o.stockReserved && !fitsInStock(items, await levelsFor(store, id, shipFromOf(o)))) next = { ...next, stockReserved: false, status: "要確認" };
   await store.saveOrder(next);
   const si = await store.getInstructionByOrder(id);
   if (si && si.status === "未発送") await store.saveInstruction({ ...si, items, requestedDate: next.estimatedDate });
@@ -411,8 +412,9 @@ export async function kuraMarkShipped(store: Store, instructionId: string, shipD
   trackingNo = trackingNo.trim();
   if (!trackingNo) throw new Error("伝票番号を入力してください");
   await store.saveInstruction({ ...si, status: "発送済み", shippedOn: shipDate, trackingNo });
-  const { consumeForBottling } = await import("./production-service");
-  await consumeForBottling(store, si.items.reduce((x, i) => x + i.quantity * EQ720[i.product], 0), `出荷 ${si.deliveryNoteRef}`);
+  // 酒造の瓶詰め在庫から先に出し、足りない分は原酒から
+  const { takeFromKura } = await import("./stock-ops");
+  await takeFromKura(store, si.items, `出荷 ${si.deliveryNoteRef}`, shipDate);
   const o = await store.getOrder(si.orderId);
   if (o && o.status !== "発送済み") await markShipped(store, o.id, shipDate, trackingNo);
 }
@@ -440,7 +442,8 @@ export async function createTastingOrder(store: Store, c: Customer, s: Settings)
   const shop = shipToShop(c, null);
   const items = s.tastingItems.filter((i) => i.quantity > 0);
   let route = decideRoute(items, shop ? fullAddress(shop) : c.address, s);
-  const levels = await levelsFor(store);
+  const shipFrom = defaultShipFrom(shop ? fullAddress(shop) : c.address);
+  const levels = await levelsFor(store, undefined, shipFrom);
   const reserve = route === "TT" && fitsInStock(items, levels);
   if (route === "TT" && !reserve) route = "KURA"; // TT在庫がなければ蔵から
   const o: Order = {
@@ -462,7 +465,9 @@ export async function createTastingOrder(store: Store, c: Customer, s: Settings)
  */
 export async function createOrderByAdmin(store: Store, p: {
   customerId: string; shopId: string; items: OrderItem[]; desiredDate: string | null; adminNote: string; mode: "confirm" | "ask"; sourceText?: string;
+  desiredTime?: string | null; shipFrom?: TTLocation | null;
 }): Promise<Order> {
+  checkDeliveryTime(p.desiredTime);
   const s = await store.getSettings();
   if (!s.salesEnabled) throw new Error("販売受付がオフです（設定 > LINEからの注文受付）。免許取得後にオンにしてください");
   const c = await store.getCustomer(p.customerId);
@@ -479,7 +484,7 @@ export async function createOrderByAdmin(store: Store, p: {
   const order: Order = {
     ...priced({
       id: crypto.randomUUID(), orderNo: await store.nextOrderNo(today), kind: "通常", customerId: c.id, shopId: shop.id, items: p.items,
-      desiredDate: p.desiredDate, estimatedDate: null, route, routeOverridden: false, status: "承認待ち",
+      desiredDate: p.desiredDate, desiredTime: p.desiredTime ?? null, shipFrom: p.shipFrom ?? defaultShipFrom(fullAddress(shop)), estimatedDate: null, route, routeOverridden: false, status: "承認待ち",
       stockReserved: false, subtotal: 0, discount: 0, shippingFee: 0, tax: 0, total: 0, payRef: "",
       paymentDeadline: null, paidAmount: 0, paidAt: null, reminderSentAt: null, stripePaymentIntentId: null,
       sourceText: p.sourceText ?? "（管理画面から入力）", parser: "manual", shipDate: null, trackingNo: null, adminNote: p.adminNote,
@@ -512,16 +517,42 @@ export async function handleFollow(store: Store, lineUserId: string, replyToken:
 }
 
 /** マイページ（LINEから開く取引先のページ）からの注文。その場で確定して請求（LINEでも請求内容を送る） */
-export async function createOrderByCustomer(store: Store, lineUserId: string, p: { shopId: string; items: OrderItem[]; desiredDate: string | null; note: string }) {
+export async function createOrderByCustomer(store: Store, lineUserId: string, p: { shopId: string; items: OrderItem[]; desiredDate: string | null; desiredTime?: string | null; note: string }) {
   const c = await store.getCustomerByLine(lineUserId);
   if (!c || !c.approved) throw new Error("お取引登録が承認されていません");
   const s = await store.getSettings();
   if (!s.salesEnabled) throw new Error("ご注文の受付は2027年4月開始予定です");
   const o = await createOrderByAdmin(store, {
-    customerId: c.id, shopId: p.shopId, items: p.items, desiredDate: p.desiredDate, mode: "confirm",
+    customerId: c.id, shopId: p.shopId, items: p.items, desiredDate: p.desiredDate, desiredTime: p.desiredTime ?? null, mode: "confirm",
     adminNote: p.note ? `お客様のメモ: ${p.note}` : "", sourceText: "（マイページから注文）",
   });
   await audit(store, { actor: "お客様（マイページ）", action: "マイページから注文", summary: `${o.orderNo} ${c.storeName}（${o.status}・${o.total.toLocaleString()}円）`, detail: { orderId: o.id } });
   await notifyAdmin(store, `マイページから注文: ${o.orderNo} ${c.storeName}`);
   return o;
+}
+
+/** お届け希望の時間帯（仮の区分）。空は指定なし */
+export function checkDeliveryTime(t: string | null | undefined) {
+  if (t && !(DELIVERY_TIMES as readonly string[]).includes(t)) throw new Error("お届け時間帯を選び直してください");
+}
+
+/** お届け希望日・時間帯と、TT直送の出荷元（福岡・大阪）の変更 */
+export async function setDeliveryOptions(store: Store, id: string, p: { desiredDate: string | null; desiredTime: string | null; shipFrom: TTLocation | null }) {
+  const o = await store.getOrder(id);
+  if (!o) throw new Error("注文が見つかりません");
+  if (["発送済み", "納品済み", "キャンセル"].includes(o.status)) throw new Error(`「${o.status}」の注文は変更できません`);
+  checkDeliveryTime(p.desiredTime);
+  if (p.desiredDate && p.desiredDate !== o.desiredDate) { requireDate(p.desiredDate, "希望お届け日"); notPast(p.desiredDate, todayJST(), "希望お届け日"); }
+  if (p.shipFrom && !TT_LOCATIONS.includes(p.shipFrom)) throw new Error("出荷元を選んでください");
+  let next: Order = { ...o, desiredDate: p.desiredDate, desiredTime: p.desiredTime, shipFrom: p.shipFrom ?? o.shipFrom ?? null, updatedAt: now() };
+  if (o.route === "TT" && o.stockReserved && shipFromOf(next) !== shipFromOf(o) && !fitsInStock(o.items, await levelsFor(store, id, shipFromOf(next)))) {
+    throw new Error(`${shipFromOf(next)}の在庫が足りないため、出荷元を変えられません`);
+  }
+  if (p.desiredDate !== o.desiredDate && !o.paidAt) next = priced(next, await store.getSettings());
+  await store.saveOrder(next);
+  if (next.route === "KURA") {
+    const si = (await store.listInstructions()).find((i) => i.orderId === id && i.status === "未発送");
+    if (si) await store.saveInstruction({ ...si, requestedDate: next.estimatedDate ?? si.requestedDate });
+  }
+  return next;
 }

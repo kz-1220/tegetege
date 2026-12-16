@@ -17,7 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {isDemoMode() && (
           <div className="demo-banner">
             デモモード：サンプルデータを表示中（保存はメモリのみ・再起動で初期化）
-            <a href="/admin">管理画面</a><a href="/kura">酒造ポータル</a><a href="/dev/simulate">LINEシミュレーター</a>
+            <a href="/admin">管理画面</a><a href="/dev/simulate">LINEシミュレーター</a>
           </div>
         )}
         {children}

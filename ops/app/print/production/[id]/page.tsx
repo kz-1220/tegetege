@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { currentRole } from "@/lib/auth";
 import { getStore } from "@/lib/store";
@@ -8,6 +9,7 @@ export const metadata = { title: "仕込み発注書 | TEGETEGE" };
 
 /** 仕込み発注書（契約上の書面合意用） */
 export default async function PrintProductionOrder({ params }: { params: Promise<{ id: string }> }) {
+  await requireRole("kura"); // 酒造または管理者
   const role = await currentRole();
   if (!role) notFound();
   const { id } = await params;

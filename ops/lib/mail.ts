@@ -1,6 +1,6 @@
 import type { Store } from "./store/types";
 
-export interface Mail { to: string; subject: string; html: string; text: string; replyTo?: string }
+export interface Mail { to: string; subject: string; html: string; text: string; replyTo?: string; bcc?: string; from?: string }
 export interface Mailer { send(m: Mail): Promise<void> }
 
 /** Resend（RESEND_API_KEY）。https://resend.com/docs/api-reference/emails/send-email */
@@ -9,7 +9,7 @@ class ResendMailer implements Mailer {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: process.env.MAIL_FROM || "TEGETEGE <onboarding@resend.dev>", to: [m.to], subject: m.subject, html: m.html, text: m.text, ...(m.replyTo ? { reply_to: m.replyTo } : {}) }),
+      body: JSON.stringify({ from: m.from || process.env.MAIL_FROM || "TEGETEGE <onboarding@resend.dev>", to: [m.to], subject: m.subject, html: m.html, text: m.text, ...(m.replyTo ? { reply_to: m.replyTo } : {}), ...(m.bcc ? { bcc: [m.bcc] } : {}) }),
     });
     if (!res.ok) throw new Error(`Resend ${res.status}: ${await res.text()}`);
   }

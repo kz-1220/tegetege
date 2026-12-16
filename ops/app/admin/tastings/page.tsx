@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth";
 import { ActionForm } from "../../action-form";
 import { getStore } from "@/lib/store";
 import { TASTING_STATUSES, PRODUCTS, SHOP_CATEGORIES, type Tasting, type TastingStatus } from "@/lib/types";
@@ -16,6 +17,7 @@ const LABEL: Record<TastingStatus, string> = {
 const badge = (s: TastingStatus) => ({ 申込: "b-要確認", 発送準備: "b-出荷待ち", 発送済: "b-入金待ち", 連絡あり: "b-入金確認済", フォロー済: "b-入金確認済", 見送り: "" })[s];
 
 export default async function Tastings({ searchParams }: { searchParams: Promise<{ error?: string; s?: string }> }) {
+  await requireRole("admin"); // 管理者だけの画面（酒造のアカウントは「酒造と共有」の画面へ）
   const { error, s: filter } = await searchParams;
   const store = getStore();
   const [list, customers, settings] = await Promise.all([store.listTastings(), store.listCustomers(), store.getSettings()]);
@@ -29,7 +31,7 @@ export default async function Tastings({ searchParams }: { searchParams: Promise
       <h1>試飲</h1>
       <ErrorBox error={error} />
       <p className="small muted">
-        試飲は注文・取引登録とは別の流れです。状態が{ALERT_DAYS}日以上進んでいない申込にはアラートが出ます。お客様がLINEで「試飲」と送ると申込フォームが届きます（1店舗1回）。承認 → 発送登録（TT在庫から出庫・お客様へLINE）→
+        試飲は注文・取引登録とは別の流れです。状態が{ALERT_DAYS}日以上進んでいない申込にはアラートが出ます。お客様がLINEで「試飲」と送ると申込フォームが届きます（1店舗1回）。承認 → 発送登録（TTの倉庫（大阪→福岡の順）から出庫・お客様へLINE）→
         到着日から{FOLLOWUP_DAYS}日たってもお客様からLINEがなければ、フォローのLINEを自動で送ります（毎朝9:00）。到着予定は発送日＋{ARRIVAL_DAYS}日で、実際の到着日に直せます。
         {!settings.tastingEnabled && <b style={{ color: "var(--red)" }}> いまは設定で試飲の受付がオフです。</b>}
       </p>
@@ -64,7 +66,7 @@ export default async function Tastings({ searchParams }: { searchParams: Promise
             <label>申込日<input type="date" name="createdOn" defaultValue={today} max={today} style={{ width: "100%" }} /></label>
             <label>発送日（発送済みなら）<input type="date" name="shipDate" max={today} style={{ width: "100%" }} /></label>
             <label>到着日（空欄なら発送日＋{ARRIVAL_DAYS}日）<input type="date" name="arrivalDate" style={{ width: "100%" }} /></label>
-            <label className="check" style={{ alignSelf: "end" }}><input type="checkbox" name="deductStock" defaultChecked /> 発送日を入れたらTT在庫から出庫する</label>
+            <label className="check" style={{ alignSelf: "end" }}><input type="checkbox" name="deductStock" defaultChecked /> 発送日を入れたらTTの倉庫から出庫する</label>
           </div>
           <p className="small muted">発送日を入れると「発送済」で登録されます。LINEとつながっていないため、発送のお知らせとフォローのLINEは送られません。到着から{FOLLOWUP_DAYS}日たつとアラートが出るので、電話などで連絡して「フォロー済にする」を押してください。</p>
           <button>登録</button>
@@ -106,7 +108,7 @@ function TastingCard({ t, today, customer, alert }: { t: Tasting; today: string;
       </div>
       <div className="acts">
       {t.status === "発送準備" && (
-        <ActionForm action={shipTastingAction} className="act-row" confirm={`${t.shopName} 様の試飲を発送済みにします。TT在庫から出庫し、お客様にLINEでお知らせします。よろしいですか？`}>
+        <ActionForm action={shipTastingAction} className="act-row" confirm={`${t.shopName} 様の試飲を発送済みにします。TTの倉庫（大阪→福岡の順）から出庫し、お客様にLINEでお知らせします。よろしいですか？`}>
           <input type="hidden" name="id" value={t.id} />
           <span className="act-label">発送登録</span>
           <div className="act-fields">
@@ -154,7 +156,7 @@ function TastingCard({ t, today, customer, alert }: { t: Tasting; today: string;
       </div>
       <details style={{ marginTop: 6 }}>
         <summary className="small muted">この試飲の申込を削除</summary>
-        <ActionForm action={deleteTastingAction} confirm={`「${t.shopName}」の試飲の申込（${t.status}）を削除します。${t.shipDate ? "TT在庫の出庫記録はそのまま残ります。" : ""}元に戻せません。本当に削除しますか？`} style={{ marginTop: 6 }}>
+        <ActionForm action={deleteTastingAction} confirm={`「${t.shopName}」の試飲の申込（${t.status}）を削除します。${t.shipDate ? "在庫の出庫記録はそのまま残ります。" : ""}元に戻せません。本当に削除しますか？`} style={{ marginTop: 6 }}>
           <input type="hidden" name="id" value={t.id} />
           <span className="small muted">テストや重複の申込を消すときに使います。内容は作業ログに残ります。</span>{" "}
           <button style={{ background: "var(--red)", borderColor: "var(--red)", color: "#fff" }}>削除する</button>

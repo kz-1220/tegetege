@@ -1,5 +1,5 @@
 import type {
-  BankTransaction, Batch, Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting, AuditEntry, Inquiry,
+  BankTransaction, Batch, Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting, AuditEntry, Inquiry, StockTransfer,
 } from "../types";
 
 export interface Store {
@@ -22,6 +22,8 @@ export interface Store {
   updateReceipt(r: StockReceipt): Promise<void>;
   deleteReceipt(id: string): Promise<void>;
   addReceipt(r: StockReceipt): Promise<void>;
+  listTransfers(): Promise<StockTransfer[]>;
+  saveTransfer(t: StockTransfer): Promise<void>;
   getForecast(): Promise<ForecastRow[]>;
   saveForecast(rows: ForecastRow[]): Promise<void>;
   nextPayRef(): Promise<string>;

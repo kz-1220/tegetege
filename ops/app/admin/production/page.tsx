@@ -5,12 +5,15 @@ import { formatJa, todayJST } from "@/lib/dates";
 import { currentPlan } from "@/lib/production-service";
 import { addMonthsDate, forecastFromPlan, takeBackWarnings } from "@/lib/production";
 import { ErrorBox, Sample } from "../../ui";
-import { createBatchAction, issueProductionOrderAction, setBatchStatusAction, publishForecastAction, setBatchRemainingAction, registerExistingStockAction } from "../../actions";
+import { viewerRole } from "@/lib/auth";
+import { SupplyChart, type SupplyPoint } from "./supply-chart";
+import { createBatchAction, issueProductionOrderAction, setBatchStatusAction, publishForecastAction, setBatchRemainingAction, registerExistingStockAction, kuraAcceptAction } from "../../actions";
 
 const n = (x: number) => Math.round(x).toLocaleString("ja-JP");
 
 export default async function Production({ searchParams }: { searchParams: Promise<{ error?: string; published?: string }> }) {
   const sp = await searchParams;
+  const admin = (await viewerRole()) === "admin";
   const today = todayJST();
   const { rows, batches, settings: s, orders, ttOnHand } = await currentPlan(getStore(), today);
   const warnings = takeBackWarnings(batches, today, s);
@@ -18,12 +21,22 @@ export default async function Production({ searchParams }: { searchParams: Promi
   const fc = forecastFromPlan(rows, orders);
   const sent = s.forecastPublishedAt ? await getStore().getForecast() : [];
   // 送付済みの月は送った値、まだの月は計算値を初期値にする
+  // グラフ用：推奨を入れた場合／入れない場合の月末在庫（推奨は以後の月にも積み上がる）
+  let recSoFar = 0;
+  const points: SupplyPoint[] = rows.map((r) => {
+    const rec = r.recommendation?.bottles ?? 0;
+    const p = { month: r.month, demand: r.demand, planned: r.added, recommended: rec, closing: r.closing + rec, closingNoRec: r.closing - recSoFar, safety: r.safety };
+    recSoFar += rec;
+    return p;
+  });
   const q = (m: string, p: "720" | "1800") => (sent.find((f) => f.month === m && f.product === p) ?? fc.find((f) => f.month === m && f.product === p))?.quantity ?? 0;
   return (
     <>
       <h1>仕込み計画（OEM）</h1>
+      {!admin && <p className="small muted" style={{ marginTop: -8 }}>需要の見通しと仕込み（原酒）の予定です。仕込み発注の受諾、仕込みの状態（仕込み中・完成）、原酒の残量の修正ができます。瓶詰めは <a href="/admin/stock">在庫</a> で記録してください。</p>}
       <ErrorBox error={sp.error} />
-      {sp.published && <div className="notice">6か月予測を確定しました。酒造ポータルに表示されています。</div>}
+      <SupplyChart points={points} canPlan={admin} />
+      {sp.published && <div className="notice">6か月予測を確定しました。仕込み計画の画面で酒造にも表示されます。</div>}
       {(warnings.length > 0 || short.length > 0) && (
         <div className="card" style={{ borderColor: "var(--red)" }}>
           <b style={{ color: "var(--red)" }}>警告</b>
@@ -43,7 +56,7 @@ export default async function Production({ searchParams }: { searchParams: Promi
             <h2 style={{ marginTop: 0 }}>原酒の残量（蔵で保管中）</h2>
             <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "baseline" }}>
               <div><span style={{ fontSize: 28, fontWeight: 700 }}>{n(total)}</span> 本 <span className="small muted">（720ml換算・約{n(total * 0.72)}L）</span></div>
-              <div className="small muted">仕込み中・発注済み: {n(inProgress.reduce((a, b) => a + b.bottles, 0))}本（{inProgress.length}件） ／ TT手元: {n(ttOnHand)}本</div>
+              <div className="small muted">仕込み中・発注済み: {n(inProgress.reduce((a, b) => a + b.bottles, 0))}本（{inProgress.length}件） ／ 瓶詰め済み: {n(ttOnHand)}本（<a href="/admin/stock">在庫</a>）</div>
             </div>
             {stocked.length ? (
               <div className="table-wrap" style={{ marginTop: 8 }}><table>
@@ -51,8 +64,8 @@ export default async function Production({ searchParams }: { searchParams: Promi
                 <tbody>{stocked.map((b) => <tr key={b.id}><td>{b.batchNo}</td><td>{formatJa(b.completedOn)}</td><td className="num"><b>{n(b.remaining)}</b> / {n(b.bottles)}</td><td>{formatJa(b.takeBackDeadline)}</td></tr>)}</tbody>
               </table></div>
             ) : <p className="small">まだ原酒の登録がありません。すでに蔵にある原酒は、下の「蔵にある原酒を登録」から入れてください。仕込みを発注した分は、完成したときに「完成・保管中」にすると残量になります。</p>}
-            <p className="small muted" style={{ marginBottom: 0 }}>残量は、TTへの入荷・酒造からの直送で自動で減ります。実際とずれたら、下の仕込みの表の「残量を修正」で直せます。</p>
-            <details style={{ marginTop: 8 }}>
+            <p className="small muted" style={{ marginBottom: 0 }}>残量は、瓶詰め・酒造からの出荷や移動（瓶詰め在庫が足りない分）で自動で減ります。実際とずれたら、下の仕込みの表の「残量を修正」で直せます。</p>
+            {admin && <details style={{ marginTop: 8 }}>
               <summary><b>蔵にある原酒を登録</b> <span className="small muted">（仕込み発注を通していない分・システムを使い始める前からある分）</span></summary>
               <ActionForm action={registerExistingStockAction} style={{ marginTop: 8 }} confirm="蔵にある原酒として登録します。よろしいですか？（作業ログに残ります）">
                 <div className="inline">
@@ -64,7 +77,7 @@ export default async function Production({ searchParams }: { searchParams: Promi
                 </div>
                 <p className="small muted" style={{ margin: "4px 0 0" }}>引取期限は完成日から{s.takeBackMonths}か月で自動計算します。</p>
               </ActionForm>
-            </details>
+            </details>}
           </div>
         );
       })()}
@@ -72,7 +85,7 @@ export default async function Production({ searchParams }: { searchParams: Promi
       <h2>需給見通し（720ml換算・本）</h2>
       <p className="small muted">
         見込み需要 = 承認済み取引先の月間取引予定数 × 実現率 {Math.round(s.realisationRate * 100)}% ／ 安全在庫 確定需要の{Math.round(s.safetyRate * 100)}%{s.safetyStock ? `＋${n(s.safetyStock)}本` : ""} ／
-        仕込みリードタイム {s.productionLeadMonths}か月 ／ 最小ロット {n(s.minBatchBottles)}本 ／ 現在の供給: 完成原酒 {n(batches.filter((b) => b.status === "完成・保管中").reduce((a, b) => a + b.remaining, 0))}本 + TT手元 {n(ttOnHand)}本 ／ <a href="/admin/settings">前提の数字を設定で変更</a>
+        仕込みリードタイム {s.productionLeadMonths}か月 ／ 最小ロット {n(s.minBatchBottles)}本 ／ 現在の供給: 完成原酒 {n(batches.filter((b) => b.status === "完成・保管中").reduce((a, b) => a + b.remaining, 0))}本 + 瓶詰め済み {n(ttOnHand)}本{admin && <> ／ <a href="/admin/settings">前提の数字を設定で変更</a></>}
       </p>
       <div className="table-wrap"><table>
         <thead><tr><th>月</th><th className="num">確定需要</th><th className="num">見込み需要</th><th className="num">需要計</th><th className="num">月初残</th><th className="num">完成予定</th><th className="num">月末残</th><th className="num">不足</th><th>推奨仕込み</th></tr></thead>
@@ -82,7 +95,7 @@ export default async function Production({ searchParams }: { searchParams: Promi
             <td className="num">{n(r.opening)}</td><td className="num">{r.added ? "+" + n(r.added) : "—"}</td>
             <td className="num" style={{ color: r.closing < r.safety ? "var(--red)" : undefined }}>{n(r.closing)}</td>
             <td className="num" style={{ color: r.shortfall ? "var(--red)" : undefined }}>{r.shortfall ? n(r.shortfall) : "—"}</td>
-            <td>{r.recommendation ? (
+            <td>{r.recommendation ? (!admin ? <span className="small">{n(r.recommendation.bottles)}本（{r.month}初めに完成）</span> : 
               <ActionForm action={createBatchAction} className="inline">
                 <input type="hidden" name="completionDate" value={`${r.month}-01`} />
                 <input type="hidden" name="note" value={`${r.month}の不足に対する推奨`} />
@@ -106,7 +119,10 @@ export default async function Production({ searchParams }: { searchParams: Promi
             <td>{formatJa(b.takeBackDeadline)}</td><td><span className="badge">{b.status}</span></td>
             <td className="small">{b.orderIssuedAt ? (b.kuraAcceptedAt ? `受諾 ${formatJa(b.kuraAcceptedAt.slice(0, 10))}` : "受諾待ち") : "—"}</td>
             <td>
-              {b.status === "計画中" ? (
+              {!admin && b.orderIssuedAt && !b.kuraAcceptedAt && (
+                <ActionForm action={kuraAcceptAction} style={{ display: "inline" }} confirm={`${b.batchNo}（${n(b.bottles)}本）の仕込み発注を受諾します。よろしいですか？`}><input type="hidden" name="id" value={b.id} /><button>受諾する</button></ActionForm>
+              )}
+              {b.status === "計画中" ? (!admin ? <span className="small muted">TTで計画中</span> :
                 <ActionForm action={issueProductionOrderAction} style={{ display: "inline" }}><input type="hidden" name="id" value={b.id} /><button>仕込み発注</button></ActionForm>
               ) : (
                 b.status === "引取完了" ? <span className="small muted">完了</span> : (
@@ -138,16 +154,17 @@ export default async function Production({ searchParams }: { searchParams: Promi
           </tr>
         ))}</tbody>
       </table></div>
-      <ActionForm action={createBatchAction} className="inline card" style={{ marginTop: 12 }}>
+      {admin && <ActionForm action={createBatchAction} className="inline card" style={{ marginTop: 12 }}>
         <b>仕込みを手動で追加</b>
         <label>完成予定日<input type="date" name="completionDate" defaultValue={addMonthsDate(today, s.productionLeadMonths)} min={today} required /></label>
         <span className="small muted">仕込み予定日は完成予定日の{s.productionLeadMonths}か月前で自動計算</span>
         <label>数量（720ml換算）<input type="number" name="bottles" defaultValue={s.minBatchBottles || ""} min={Math.max(1, s.minBatchBottles)} max={1000000} required style={{ width: 100 }} /></label>
         <textarea name="note" rows={1} placeholder="メモ" /><button className="secondary">追加</button>
-      </ActionForm>
+      </ActionForm>}
 
+      {admin ? <>
       <h2>6か月予測（酒造へ毎月末送付）</h2>
-      <p className="small muted">送付済みの月は送った値、まだの月は計算値を初期値にしています。修正して確定すると酒造ポータルに表示されます。{s.forecastPublishedAt && `前回確定: ${formatJa(s.forecastPublishedAt.slice(0, 10))}`} <a href="/print/forecast" target="_blank">印刷・PDF</a></p>
+      <p className="small muted">送付済みの月は送った値、まだの月は計算値を初期値にしています。修正して確定すると酒造にも表示されます。{s.forecastPublishedAt && `前回確定: ${formatJa(s.forecastPublishedAt.slice(0, 10))}`} <a href="/print/forecast" target="_blank">印刷・PDF</a></p>
       <ActionForm action={publishForecastAction}>
         <div className="table-wrap"><table>
           <thead><tr><th>商品</th>{rows.map((r) => <th key={r.month} className="num">{r.month}</th>)}</tr></thead>
@@ -159,6 +176,18 @@ export default async function Production({ searchParams }: { searchParams: Promi
         </table></div>
         <p><button>予測を確定して酒造へ送付</button></p>
       </ActionForm>
+      </> : <>
+        <h2>6か月予測（TTから送付）</h2>
+        {s.forecastPublishedAt ? (
+          <div className="table-wrap"><table>
+            <thead><tr><th>商品</th>{rows.map((r) => <th key={r.month} className="num">{r.month}</th>)}</tr></thead>
+            <tbody>{(["720", "1800"] as const).map((p) => (
+              <tr key={p}><td>{p === "720" ? "720ml（本）" : "1,800ml（本）"}</td>{rows.map((r) => <td key={r.month} className="num">{sent.find((f) => f.month === r.month && f.product === p)?.quantity ?? 0}</td>)}</tr>
+            ))}</tbody>
+          </table></div>
+        ) : <p className="muted">まだ届いていません。</p>}
+        {s.forecastPublishedAt && <p className="small muted">送付日 {formatJa(s.forecastPublishedAt.slice(0, 10))} ／ <a href="/print/forecast" target="_blank">印刷・PDF</a></p>}
+      </>}
     </>
   );
 }

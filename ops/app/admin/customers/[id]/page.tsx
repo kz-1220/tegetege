@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { ActionForm } from "../../../action-form";
 import { getStore } from "@/lib/store";
@@ -12,6 +13,7 @@ import { deleteCustomerAction, approveCustomerAction, saveCustomerAction, toggle
 
 /** 取引先の詳細（1社）。編集は ?edit=1 */
 export default async function CustomerDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; edit?: string; created?: string }> }) {
+  await requireRole("admin"); // 管理者だけの画面（酒造のアカウントは「酒造と共有」の画面へ）
   const { id } = await params;
   const { error, edit, created } = await searchParams;
   const store = getStore();

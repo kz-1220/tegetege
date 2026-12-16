@@ -6,7 +6,7 @@ import { push } from "../line";
 import { addDays, formatJa, todayJST } from "../dates";
 import { notPast, requireDate } from "../check";
 import { yen } from "../pricing";
-import { fitsInStock, stockLevels } from "../stock";
+import { fitsInStock, stockLevels, shipFromOf } from "../stock";
 import { assertTransition } from "../status";
 
 const now = () => new Date().toISOString();
@@ -98,7 +98,7 @@ export async function extendDeadline(store: Store, id: string, deadline: string)
     assertTransition(o.status, "入金待ち");
     next.status = "入金待ち";
     if (o.route === "TT") {
-      const lv = stockLevels(await store.listReceipts(), (await store.listOrders()).filter((x) => x.id !== id));
+      const lv = stockLevels(await store.listReceipts(), (await store.listOrders()).filter((x) => x.id !== id), shipFromOf(o));
       if (fitsInStock(o.items, lv)) next.stockReserved = true; else next.status = "要確認";
     }
   }

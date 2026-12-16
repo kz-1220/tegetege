@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
-  BankTransaction, Batch, Customer, Shop, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting, AuditEntry, Inquiry } from "../types";
+  BankTransaction, Batch, Customer, Shop, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting, AuditEntry, Inquiry, StockTransfer } from "../types";
 import { DEFAULT_SETTINGS } from "../settings";
 import type { Store } from "./types";
 
@@ -46,7 +46,7 @@ const fromCustomer = (c: Customer): Row => ({
 });
 const toOrder = (r: Row): Order => ({
   kind: r.kind ?? "通常", shopId: r.shop_id,
-  id: r.id, orderNo: r.order_no, customerId: r.customer_id, items: r.items, desiredDate: r.desired_date,
+  id: r.id, orderNo: r.order_no, customerId: r.customer_id, items: r.items, desiredDate: r.desired_date, desiredTime: r.desired_time ?? null, shipFrom: r.ship_from ?? null,
   estimatedDate: r.estimated_date, route: r.route, routeOverridden: r.route_overridden, status: r.status,
   stockReserved: r.stock_reserved, subtotal: r.subtotal, discount: r.discount, shippingFee: r.shipping_fee, tax: r.tax,
   total: r.total, payRef: r.pay_ref ?? "", paymentDeadline: r.payment_deadline, paidAmount: r.paid_amount, paidAt: r.paid_at,
@@ -56,7 +56,7 @@ const toOrder = (r: Row): Order => ({
 });
 const fromOrder = (o: Order): Row => ({
   kind: o.kind, shop_id: o.shopId,
-  id: o.id, order_no: o.orderNo, customer_id: o.customerId, items: o.items, desired_date: o.desiredDate,
+  id: o.id, order_no: o.orderNo, customer_id: o.customerId, items: o.items, desired_date: o.desiredDate, desired_time: o.desiredTime ?? null, ship_from: o.shipFrom ?? null,
   estimated_date: o.estimatedDate, route: o.route, route_overridden: o.routeOverridden, status: o.status,
   stock_reserved: o.stockReserved, subtotal: o.subtotal, discount: o.discount, shipping_fee: o.shippingFee, tax: o.tax,
   total: o.total, pay_ref: o.payRef || null, payment_deadline: o.paymentDeadline, paid_amount: o.paidAmount, paid_at: o.paidAt,
@@ -137,18 +137,30 @@ export class SupabaseStore implements Store {
   async saveInstruction(i: ShippingInstruction) { check(await this.db.from("shipping_instructions").upsert(fromInstr(i))); }
   async listReceipts() {
     return (check(await this.db.from("stock_receipts").select("*").order("received_on")) as Row[]).map((r) => ({
-      id: r.id, product: r.product, quantity: r.quantity, receivedOn: r.received_on, note: r.note,
+      id: r.id, location: r.location ?? "大阪", transferId: r.transfer_id ?? null, product: r.product, quantity: r.quantity, receivedOn: r.received_on, note: r.note,
     })) as StockReceipt[];
   }
   async addReceipt(r: StockReceipt) {
     check(await this.db.from("stock_receipts").insert({
-      id: r.id, product: r.product, quantity: r.quantity, received_on: r.receivedOn, note: r.note,
+      id: r.id, location: r.location ?? "大阪", transfer_id: r.transferId ?? null, product: r.product, quantity: r.quantity, received_on: r.receivedOn, note: r.note,
     }));
   }
   async updateReceipt(r: StockReceipt) {
-    check(await this.db.from("stock_receipts").update({ product: r.product, quantity: r.quantity, received_on: r.receivedOn, note: r.note }).eq("id", r.id));
+    check(await this.db.from("stock_receipts").update({ location: r.location ?? "大阪", product: r.product, quantity: r.quantity, received_on: r.receivedOn, note: r.note }).eq("id", r.id));
   }
   async deleteReceipt(id: string) { check(await this.db.from("stock_receipts").delete().eq("id", id)); }
+  async listTransfers() {
+    return (check(await this.db.from("stock_transfers").select("*").order("planned_date", { ascending: false })) as Row[]).map((r): StockTransfer => ({
+      id: r.id, from: r.from_location, to: r.to_location, items: r.items, plannedDate: r.planned_date, arrivalDate: r.arrival_date,
+      status: r.status, shippedOn: r.shipped_on, arrivedOn: r.arrived_on, note: r.note ?? "", createdAt: r.created_at,
+    }));
+  }
+  async saveTransfer(t: StockTransfer) {
+    check(await this.db.from("stock_transfers").upsert({
+      id: t.id, from_location: t.from, to_location: t.to, items: t.items, planned_date: t.plannedDate, arrival_date: t.arrivalDate,
+      status: t.status, shipped_on: t.shippedOn, arrived_on: t.arrivedOn, note: t.note, created_at: t.createdAt,
+    }));
+  }
   async getForecast() {
     return (check(await this.db.from("forecasts").select("*").order("month")) as Row[]).map((r) => ({
       month: r.month, product: r.product, quantity: r.quantity,
@@ -212,12 +224,14 @@ export class SupabaseStore implements Store {
     return (check(await this.db.from("inquiries").select("*").order("created_at", { ascending: false }).limit(limit)) as Row[]).map((r): Inquiry => ({
       id: r.id, createdAt: r.created_at, category: r.category, name: r.name, company: r.company, email: r.email, phone: r.phone, message: r.message,
       status: r.status, spamReason: r.spam_reason, ipHash: r.ip_hash, userAgent: r.user_agent, mailed: r.mailed, adminNote: r.admin_note ?? "",
+      replyDraft: r.reply_draft ?? "", replyText: r.reply_text ?? "", repliedAt: r.replied_at ?? null,
     }));
   }
   async saveInquiry(i: Inquiry) {
     check(await this.db.from("inquiries").upsert({
       id: i.id, created_at: i.createdAt, category: i.category, name: i.name, company: i.company, email: i.email, phone: i.phone, message: i.message,
       status: i.status, spam_reason: i.spamReason, ip_hash: i.ipHash, user_agent: i.userAgent, mailed: i.mailed, admin_note: i.adminNote,
+      reply_draft: i.replyDraft ?? "", reply_text: i.replyText ?? "", replied_at: i.repliedAt ?? null,
     }));
   }
   async deleteInquiry(id: string) { check(await this.db.from("inquiries").delete().eq("id", id)); }

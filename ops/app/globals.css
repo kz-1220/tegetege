@@ -180,3 +180,43 @@ form.act-row > button, form.act-row fieldset > button { width: 100%; }
   .viz-plot { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .viz-plot svg { min-width: 600px; }
 }
+.supply > summary { cursor: pointer; }
+.viz-legend i.hatch-o { border: 1.5px solid #f47230; background: repeating-linear-gradient(45deg, transparent 0 3px, rgba(244,114,48,.55) 3px 4.5px); }
+.viz-legend i.ln { width: 16px; height: 2px; border-radius: 1px; }
+.viz-legend i.ln.dash { background: repeating-linear-gradient(90deg, #8a7f70 0 4px, transparent 4px 7px); }
+.reply-box { border-top: 1px dashed var(--line); padding-top: 8px; margin: 8px 0; }
+.reply-box > summary { cursor: pointer; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.stock-locs .loc-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.stock-locs .loc-row span:first-child { min-width: 56px; color: var(--muted); font-size: 12px; }
+.stock-locs .loc-row b { font-size: 20px; }
+.stock-locs .label .muted { font-size: 11px; }
+label.check { display: inline-flex; align-items: center; gap: 6px; }
+button.linkish { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; cursor: pointer; }
+button.danger { background: var(--red); border-color: var(--red); color: #fff; }
+.ship-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.ship-grid .ship { margin-bottom: 0; }
+
+/* サイドバー：グループ見出しとアカウント */
+.side { display: flex; flex-direction: column; }
+.side nav { flex: 1; }
+.nav-group + .nav-group { margin-top: 14px; padding-top: 10px; border-top: 1px solid #3d3731; }
+.nav-title { padding: 0 20px 4px; font-size: 11px; letter-spacing: .08em; color: #9d9282; font-weight: 700; }
+.nav-title small { display: block; font-weight: 400; letter-spacing: 0; color: #7f7568; }
+.account { margin: 16px 14px 0; padding: 12px; border-radius: 10px; background: #34302b; display: grid; gap: 8px; }
+.account-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.role-chip { flex: none; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
+.role-chip.admin { background: var(--yellow); color: var(--ink); }
+.role-chip.kura { background: #8ec9b7; color: var(--ink); }
+.account-mail { font-size: 11px; color: #cfc6b6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.side-btn { width: 100%; background: transparent; color: #e9e2d2; border: 1px solid #5a524a; border-radius: 6px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
+.side-btn:hover { background: #3f3933; }
+@media (max-width: 860px) {
+  .side nav { display: flex; overflow-x: auto; align-items: stretch; }
+  .nav-group { display: flex; }
+  .nav-group + .nav-group { margin: 0 0 0 6px; padding: 0 0 0 6px; border-top: 0; border-left: 1px solid #3d3731; }
+  .nav-title { display: none; }
+  .account { margin: 8px 12px 0; grid-template-columns: 1fr auto auto; align-items: center; padding: 6px 10px; }
+  .side-btn { width: auto; white-space: nowrap; }
+}
+.new-order > summary { cursor: pointer; }

@@ -56,5 +56,28 @@ export async function requireRole(role: Role) {
   const roles = await currentRoles();
   if (roles.includes(role)) return role;
   if (role === "kura" && roles.includes("admin")) return "admin";
+  // 酒造のアカウントで管理者だけの画面を開いたら、酒造と共有の画面へ
+  if (role === "admin" && roles.includes("kura")) redirect("/admin/shipping");
   redirect("/login");
+}
+
+/** 画面を見ている人の立場（管理者を優先）。デモモードは管理者として表示 */
+export const VIEW_COOKIE = "ops_view";
+export async function viewerRole(): Promise<Role> {
+  const preview = (await cookies()).get(VIEW_COOKIE)?.value === "kura";
+  if (isDemoMode()) return preview ? "kura" : "admin";
+  const roles = await currentRoles();
+  return roles.includes("admin") && !preview ? "admin" : "kura";
+}
+
+/** ログイン中のアカウント（サイドバーの表示用） */
+export async function accountLabel(): Promise<{ email: string; roles: Role[] }> {
+  if (isDemoMode()) return { email: "デモ", roles: ["admin", "kura"] };
+  const jar = await cookies();
+  const roles = await currentRoles();
+  for (const r of ["admin", "kura"] as Role[]) {
+    const u = await userOfToken(jar.get(roleCookie(r))?.value);
+    if (u) return { email: u.email, roles };
+  }
+  return { email: "", roles };
 }

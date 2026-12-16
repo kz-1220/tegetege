@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth";
 import { ActionForm } from "../../action-form";
 import { getStore, isDemoMode } from "@/lib/store";
 import { formatJa, todayJST } from "@/lib/dates";
@@ -9,6 +10,7 @@ import { normalizeKana } from "@/lib/payments/matching";
 import { markPaidRowAction, uploadCsvAction, applyTxAction, dismissTxAction, runJobsAction } from "../../actions";
 
 export default async function Payments({ searchParams }: { searchParams: Promise<{ error?: string; imported?: string; jobs?: string; q?: string; n?: string; matched?: string; dup?: string; skip?: string; reminded?: string; expired?: string; followups?: string }> }) {
+  await requireRole("admin"); // 管理者だけの画面（酒造のアカウントは「酒造と共有」の画面へ）
   const sp = await searchParams;
   const store = getStore();
   const [orders, customers, txs, s, outbox] = await Promise.all([

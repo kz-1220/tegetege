@@ -87,6 +87,10 @@ export interface Order {
   shopId: string | null;
   items: OrderItem[];
   desiredDate: string | null; // YYYY-MM-DD
+  /** お届け希望の時間帯（仮。配送方法が決まったら見直す） */
+  desiredTime?: string | null;
+  /** TT直送の出荷元（福岡・大阪の倉庫）。酒造直送では使わない */
+  shipFrom?: TTLocation | null;
   estimatedDate: string | null;
   route: Route;
   routeOverridden: boolean;
@@ -131,8 +135,34 @@ export interface ShippingInstruction {
   createdAt: string;
 }
 
+/** 瓶詰めした商品の置き場所 */
+export type StockLocation = "酒造" | "福岡" | "大阪";
+export type TTLocation = "福岡" | "大阪";
+export const STOCK_LOCATIONS: StockLocation[] = ["酒造", "福岡", "大阪"];
+export const TT_LOCATIONS: TTLocation[] = ["福岡", "大阪"];
+/** お届け希望の時間帯（仮。一般的な宅配便の区分） */
+export const DELIVERY_TIMES = ["午前中", "14〜16時", "16〜18時", "18〜20時", "19〜21時"] as const;
+
+/** 場所の間の移動（予定 → 発送済み → 到着）。数量は本 */
+export interface StockTransfer {
+  id: string;
+  from: StockLocation;
+  to: StockLocation;
+  items: OrderItem[];
+  plannedDate: string; // 発送予定日
+  arrivalDate: string | null; // 到着予定日
+  status: "予定" | "発送済み" | "到着" | "キャンセル";
+  shippedOn: string | null;
+  arrivedOn: string | null;
+  note: string;
+  createdAt: string;
+}
+
+/** 在庫の記録（入荷・瓶詰め・出庫・棚卸しの調整）。location が無い古い記録は大阪 */
 export interface StockReceipt {
   id: string;
+  location?: StockLocation;
+  transferId?: string | null;
   product: ProductCode;
   quantity: number;
   receivedOn: string;
@@ -285,4 +315,8 @@ export type InquiryStatus = "新規" | "対応済み" | "営業・迷惑";
 export interface Inquiry {
   id: string; createdAt: string; category: string; name: string; company: string; email: string; phone: string; message: string;
   status: InquiryStatus; spamReason: string; ipHash: string; userAgent: string; mailed: boolean; adminNote: string;
+  /** 返信の下書き（管理画面で作成・保存） */
+  replyDraft?: string;
+  /** 送った返信の本文と日時 */
+  replyText?: string; repliedAt?: string | null;
 }

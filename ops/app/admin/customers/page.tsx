@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getStore } from "@/lib/store";
 import { formatJa } from "@/lib/dates";
@@ -12,6 +13,7 @@ const SORTS: Record<Sort, string> = { created: "登録日", name: "会社名", o
 export default async function Customers({ searchParams }: {
   searchParams: Promise<{ error?: string; edit?: string; created?: string; q?: string; st?: string; line?: string; pref?: string; sort?: string; dir?: string }>;
 }) {
+  await requireRole("admin"); // 管理者だけの画面（酒造のアカウントは「酒造と共有」の画面へ）
   const sp = await searchParams;
   if (sp.edit) redirect(`/admin/customers/${sp.edit}?edit=1`);
   if (sp.created) redirect(`/admin/customers/${sp.created}?created=1`);

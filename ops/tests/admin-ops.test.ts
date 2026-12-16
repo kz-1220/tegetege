@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { validateAdminCustomer, linkCode, parseLinkMessage, readItems, type AdminCustomerInput, type ShopRow } from "@/lib/admin-ops";
-import { approveCustomer, createOrderByAdmin, handleText } from "@/lib/orders";
+import { approveCustomer, createOrderByAdmin, handleText, setDeliveryOptions } from "@/lib/orders";
 import { MemoryStore } from "@/lib/store/memory";
 import { seedData } from "@/lib/store/seed";
 
@@ -110,5 +110,20 @@ describe("公式サイト掲載の項目", () => {
   it("業態のない店舗は「公式サイトに載せる」にならない", () => {
     const r = validateAdminCustomer({ ...input, shops: [row({ listingConsent: true, category: "" })] });
     expect(r.ok && r.customer.shops[0].listed).toBe(false);
+  });
+});
+
+describe("お届け時間帯と出荷元", () => {
+  it("時間帯を指定でき、決まった区分以外は受け付けない。出荷元は変更できる", async () => {
+    const store = await fresh();
+    const c = (await store.listCustomers()).find((x) => x.approved)!;
+    const base = { customerId: c.id, shopId: c.shops[0].id, items: readItems(6, 0), desiredDate: null, adminNote: "", mode: "confirm" as const };
+    await expect(createOrderByAdmin(store, { ...base, desiredTime: "深夜" })).rejects.toThrow("時間帯");
+    const o = await createOrderByAdmin(store, { ...base, desiredTime: "午前中", shipFrom: "福岡" });
+    expect(o.desiredTime).toBe("午前中");
+    expect(o.shipFrom).toBe("福岡");
+    const n = await setDeliveryOptions(store, o.id, { desiredDate: null, desiredTime: "18〜20時", shipFrom: null });
+    expect(n.desiredTime).toBe("18〜20時");
+    expect(n.shipFrom).toBe("福岡");
   });
 });

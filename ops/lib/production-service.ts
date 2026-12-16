@@ -1,18 +1,18 @@
 import type { Batch, BatchStatus, ForecastRow } from "./types";
 import type { Store } from "./store/types";
 import { addMonthsDate, consumeBatches, planProduction } from "./production";
-import { stockLevels } from "./stock";
+import { bottledEq720 } from "./stock";
 import { EQ720 } from "./types";
 import { todayJST } from "./dates";
 import { intIn, notPast, notFuture, requireDate } from "./check";
 import { notifyAdmin } from "./orders";
 
 export async function currentPlan(store: Store, today = todayJST()) {
-  const [orders, customers, batches, receipts, settings] = await Promise.all([
-    store.listOrders(), store.listCustomers(), store.listBatches(), store.listReceipts(), store.getSettings(),
+  const [orders, customers, batches, receipts, settings, transfers] = await Promise.all([
+    store.listOrders(), store.listCustomers(), store.listBatches(), store.listReceipts(), store.getSettings(), store.listTransfers(),
   ]);
-  const lv = stockLevels(receipts, orders);
-  const ttOnHand = (lv["720"].available + lv["720"].reserved) * EQ720["720"] + (lv["1800"].available + lv["1800"].reserved) * EQ720["1800"];
+  // 瓶詰め済みの在庫（酒造・福岡・大阪・移動中）。名前は互換のため ttOnHand のまま
+  const ttOnHand = bottledEq720(receipts, orders, transfers);
   return { rows: planProduction({ today, orders, customers, batches, ttOnHand, settings }), batches, settings, orders, ttOnHand };
 }
 

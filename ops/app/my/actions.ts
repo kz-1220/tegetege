@@ -15,7 +15,7 @@ export async function myOrderAction(f: FormData): Promise<{ error: string } | un
   try {
     const o = await createOrderByCustomer(getStore(), user, {
       shopId: String(f.get("shopId") ?? ""), items: readItems(n("q720"), n("q1800")),
-      desiredDate: String(f.get("desiredDate") ?? "") || null, note: String(f.get("note") ?? "").trim().slice(0, 500),
+      desiredDate: String(f.get("desiredDate") ?? "") || null, desiredTime: String(f.get("desiredTime") ?? "") || null, note: String(f.get("note") ?? "").trim().slice(0, 500),
     });
     orderNo = o.orderNo;
   } catch (e) { return { error: e instanceof Error ? e.message : "ご注文を送れませんでした" }; }

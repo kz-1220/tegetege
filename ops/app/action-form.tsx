@@ -40,7 +40,7 @@ export function ActionForm({ action, children, confirm, confirmWhen, ...rest }: 
   return (
     <form ref={ref} action={formAction} {...rest} onSubmit={(e) => {
       if (!confirm) return;
-      if (confirmWhen && new FormData(e.currentTarget).get(confirmWhen.name) !== confirmWhen.value) return;
+      if (confirmWhen && new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter).get(confirmWhen.name) !== confirmWhen.value) return;
       if (!window.confirm(confirm)) e.preventDefault();
     }}>
       {state.error && <div className="error" role="alert">{state.error.split(" ／ ").map((e) => <div key={e}>・{e}</div>)}</div>}

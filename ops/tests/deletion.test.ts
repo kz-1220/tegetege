@@ -40,14 +40,14 @@ describe("入荷履歴の修正・削除", () => {
     const r = (await s.listReceipts())[0];
     await editReceipt(s, r.id, { product: r.product, quantity: r.quantity + 6, receivedOn: r.receivedOn, note: "修正\n2行目" }, who);
     expect((await s.listReceipts()).find((x) => x.id === r.id)).toMatchObject({ quantity: r.quantity + 6, note: "修正\n2行目" });
-    expect((await s.listAudit())[0].action).toBe("TT在庫の入荷履歴を修正");
+    expect((await s.listAudit())[0].action).toBe("在庫の記録を修正");
   });
   it("在庫が引当・出荷済みより少なくなる修正・削除はできない。未来の日付も不可", async () => {
     const { editReceipt, deleteReceipt } = await import("@/lib/stock-ops");
     const s = new MemoryStore(seedData());
     const r = (await s.listReceipts()).find((x) => x.product === "720")!;
-    await expect(editReceipt(s, r.id, { product: "720", quantity: 1, receivedOn: r.receivedOn, note: "" }, who)).rejects.toThrow("利用可能な在庫");
-    await expect(deleteReceipt(s, r.id, who)).rejects.toThrow("利用可能な在庫");
+    await expect(editReceipt(s, r.id, { product: "720", quantity: 1, receivedOn: r.receivedOn, note: "" }, who)).rejects.toThrow("少なくなるため");
+    await expect(deleteReceipt(s, r.id, who)).rejects.toThrow("少なくなるため");
     await expect(editReceipt(s, r.id, { product: "720", quantity: r.quantity, receivedOn: "2099-01-01", note: "" }, who)).rejects.toThrow("今日以前");
   });
 });

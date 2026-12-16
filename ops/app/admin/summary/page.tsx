@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth";
 import { getStore } from "@/lib/store";
 import { PRODUCTS, type Order, type OrderStatus, type ProductCode } from "@/lib/types";
 import { addMonths, todayJST } from "@/lib/dates";
@@ -16,6 +17,7 @@ const FLOW: OrderStatus[] = ["承認待ち", "要確認", "入金待ち", "期�
 const mlabel = (m: string) => (m.slice(5) === "01" ? `${m.slice(0, 4)}/1月` : `${Number(m.slice(5))}月`);
 
 export default async function Summary() {
+  await requireRole("admin"); // 管理者だけの画面（酒造のアカウントは「酒造と共有」の画面へ）
   const store = getStore();
   const [orders, forecast, customers, s] = await Promise.all([store.listOrders(), store.getForecast(), store.listCustomers(), store.getSettings()]);
   const real = orders.filter((o) => o.kind !== "試飲");

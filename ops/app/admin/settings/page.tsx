@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth";
 import { ActionForm } from "../../action-form";
 import { getStore } from "@/lib/store";
 import { saveSettingsAction, setupRichMenuAction } from "../../actions";
@@ -5,6 +6,7 @@ import { ErrorBox } from "../../ui";
 import { PROVIDERS } from "@/lib/payments/provider";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
+  await requireRole("admin"); // 管理者だけの画面（酒造のアカウントは「酒造と共有」の画面へ）
   const { error } = await searchParams;
   const s = await getStore().getSettings();
   const N = ({ name, label, v, unit }: { name: string; label: string; v: number; unit: string }) => (
@@ -73,7 +75,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <div className="card">
             <h2 style={{ marginTop: 0 }}>試飲</h2>
             <label className="check"><input type="checkbox" name="tastingEnabled" defaultChecked={s.tastingEnabled} /> LINEで試飲の申込を受け付ける（1店舗1回・承認してから発送）</label>
-            <p className="small muted">1回の試飲で送る本数（TT在庫から発送）。到着から7日間お客様から連絡がなければ、フォローのLINEを自動で送ります。</p>
+            <p className="small muted">1回の試飲で送る本数（TTの倉庫から発送）。到着から7日間お客様から連絡がなければ、フォローのLINEを自動で送ります。</p>
             <div className="grid cols-2">
               <N name="tasting720" label="試飲 720ml" v={s.tastingItems.find((i) => i.product === "720")?.quantity ?? 0} unit="本" />
               <N name="tasting1800" label="試飲 1,800ml" v={s.tastingItems.find((i) => i.product === "1800")?.quantity ?? 0} unit="本" />

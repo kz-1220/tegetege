@@ -1,3 +1,6 @@
+import { DELIVERY_TIMES } from "@/lib/types";
+import { shipFromOf } from "@/lib/stock";
+import { requireRole } from "@/lib/auth";
 import { ActionForm } from "../../../action-form";
 import { notFound } from "next/navigation";
 import { getStore } from "@/lib/store";
@@ -18,6 +21,7 @@ import {
 export default async function OrderDetail({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }>;
 }) {
+  await requireRole("admin"); // 管理者だけの画面（酒造のアカウントは「酒造と共有」の画面へ）
   const { id } = await params;
   const { error } = await searchParams;
   const store = getStore();
@@ -26,7 +30,7 @@ export default async function OrderDetail({ params, searchParams }: {
   const [c, s, si, receipts, orders] = await Promise.all([
     store.getCustomer(o.customerId), store.getSettings(), store.getInstructionByOrder(id), store.listReceipts(), store.listOrders(),
   ]);
-  const levels = stockLevels(receipts, orders);
+  const levels = stockLevels(receipts, orders.filter((x) => x.id !== o.id), shipFromOf(o));
   const q = (p: "720" | "1800") => o.items.find((i) => i.product === p)?.quantity ?? 0;
   const shop = c ? shipToShop(c, o) : null;
   const autoRoute = c ? decideRoute(o.items, shop ? fullAddress(shop) : c.address, s) : o.route;
@@ -38,7 +42,7 @@ export default async function OrderDetail({ params, searchParams }: {
       <ErrorBox error={error} />
       {o.status === "要確認" && (
         <div className="notice">
-          TT在庫が不足しています（720ml 利用可能 {levels["720"].available}本 / 1,800ml {levels["1800"].available}本）。
+          出荷元（{shipFromOf(o)}）の在庫が不足しています（720ml 利用可能 {levels["720"].available}本 / 1,800ml {levels["1800"].available}本）。
           酒造直送への切替、または在庫分と残りの分割で対応してください。
           <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
             <ActionForm action={overrideRouteAction}><input type="hidden" name="id" value={o.id} /><input type="hidden" name="route" value="KURA" /><button>酒造直送に切替</button></ActionForm>
@@ -68,7 +72,7 @@ export default async function OrderDetail({ params, searchParams }: {
             </tbody>
           </table>
           <p className="small muted">
-            {totalCases(o.items, s).toFixed(1)}ケース相当 ／ 希望日 {formatJa(o.desiredDate)} ／ お届け予定 {formatJa(o.estimatedDate)}<br />
+            {totalCases(o.items, s).toFixed(1)}ケース相当 ／ 希望日 {formatJa(o.desiredDate)}{o.desiredTime ? ` ${o.desiredTime}` : ""} ／ お届け予定 {formatJa(o.estimatedDate)}{o.route === "TT" ? ` ／ 出荷元 ${shipFromOf(o)}` : ""}<br />
             原文: 「{o.sourceText}」（解析: {o.parser}）
           </p>
         </div>
@@ -93,7 +97,7 @@ export default async function OrderDetail({ params, searchParams }: {
               <button className="secondary">振込期限を延長</button>
             </ActionForm>
           )}
-          {o.route === "KURA" && !o.paidAt && <p className="small muted">入金確認までは酒造ポータルに出荷指示は表示されません。</p>}
+          {o.route === "KURA" && !o.paidAt && <p className="small muted">入金確認までは出荷指示（酒造と共有）には表示されません。</p>}
         </div>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>お届け先</h2>
@@ -131,7 +135,7 @@ export default async function OrderDetail({ params, searchParams }: {
                 </ActionForm>
               </>
             )}
-            {o.route === "KURA" && <p className="small muted">酒造直送の発送登録は酒造ポータルから行われます。</p>}
+            {o.route === "KURA" && <p className="small muted">酒造直送の発送登録は、酒造が <a href="/admin/shipping">出荷指示</a> の画面から行います。</p>}
           </div>
           <div className="card">
             <h2 style={{ marginTop: 0 }}>内容の修正</h2>
@@ -142,6 +146,8 @@ export default async function OrderDetail({ params, searchParams }: {
                 <label>720ml（本）<input type="number" name="q720" min={0} max={9999} defaultValue={q("720")} readOnly={!!o.paidAt} style={{ width: 90 }} /></label>
                 <label>1,800ml（本）<input type="number" name="q1800" min={0} max={9999} defaultValue={q("1800")} readOnly={!!o.paidAt} style={{ width: 90 }} /></label>
                 <label>希望日<input type="date" name="desiredDate" defaultValue={o.desiredDate ?? ""} /></label>
+                <label>時間帯<select name="desiredTime" defaultValue={o.desiredTime ?? ""}><option value="">指定なし</option>{DELIVERY_TIMES.map((t) => <option key={t}>{t}</option>)}</select></label>
+                {o.route === "TT" && <label>出荷元（TT倉庫）<select name="shipFrom" defaultValue={shipFromOf(o)}><option value="福岡">福岡</option><option value="大阪">大阪</option></select></label>}
               </div>
               <div className="field"><label>社内メモ</label><textarea name="adminNote" rows={2} defaultValue={o.adminNote} /></div>
               <button className="secondary">{o.paidAt ? "保存" : "保存（金額・予定日を再計算）"}</button>

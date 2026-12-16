@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { currentRole } from "@/lib/auth";
 import { getStore } from "@/lib/store";
@@ -7,6 +8,7 @@ import { PrintButton } from "../print-button";
 export const metadata = { title: "6か月予測 | TEGETEGE" };
 
 export default async function PrintForecast() {
+  await requireRole("kura"); // 酒造または管理者
   const role = await currentRole();
   if (!role) notFound();
   const store = getStore();

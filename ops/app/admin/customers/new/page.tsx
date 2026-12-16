@@ -1,9 +1,11 @@
+import { requireRole } from "@/lib/auth";
 import { ActionForm } from "../../../action-form";
 import { ErrorBox } from "../../../ui";
 import { createCustomerAction } from "../../../actions";
 import { ShopRows } from "../../shop-rows";
 
 export default async function NewCustomer({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  await requireRole("admin"); // 管理者だけの画面（酒造のアカウントは「酒造と共有」の画面へ）
   const { error } = await searchParams;
   const I = (name: string, label: string, req = false, ph = "") => (
     <label key={name}>{label}{req && <span style={{ color: "var(--red)" }}> *</span>}<input name={name} placeholder={ph} style={{ width: "100%" }} /></label>

@@ -72,12 +72,13 @@ export async function createTasting(store: Store, input: TastingInput, opts: { l
 
 /** TT手元在庫から試飲の本数を出庫（足りなければエラー） */
 async function deduct(store: Store, t: Tasting, day: string) {
-  const lv = stockLevels(await store.listReceipts(), await store.listOrders());
+  // 大阪 → 福岡 の順に、全部を出せる倉庫から出す
+  const [receipts, orders] = await Promise.all([store.listReceipts(), store.listOrders()]);
+  const fits = (loc: "大阪" | "福岡") => { const lv = stockLevels(receipts, orders, loc); return t.items.every((i) => lv[i.product].available >= i.quantity); };
+  const loc = fits("大阪") ? "大阪" : fits("福岡") ? "福岡" : null;
+  if (!loc) throw new Error("福岡・大阪のどちらの倉庫にも試飲の本数がありません。在庫の画面で入荷を記録してから発送してください");
   for (const i of t.items) {
-    if (lv[i.product].available < i.quantity) throw new Error(`TT在庫が足りません（${i.product}ml 利用可能 ${lv[i.product].available}本）。TT在庫に入荷を登録してから発送してください`);
-  }
-  for (const i of t.items) {
-    await store.addReceipt({ id: crypto.randomUUID(), product: i.product, quantity: -i.quantity, receivedOn: day, note: `試飲 ${t.shopName}` });
+    await store.addReceipt({ id: crypto.randomUUID(), location: loc, product: i.product, quantity: -i.quantity, receivedOn: day, note: `試飲 ${t.shopName}` });
   }
 }
 

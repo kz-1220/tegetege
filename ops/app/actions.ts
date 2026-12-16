@@ -4,10 +4,10 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { cookies } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
 import { getStore, isDemoMode, resetDemoStore } from "@/lib/store";
-import { currentActor, requireRole, roleCookie, TOKEN_COOKIE, type Role } from "@/lib/auth";
+import { currentActor, requireRole, roleCookie, TOKEN_COOKIE, VIEW_COOKIE, type Role } from "@/lib/auth";
 import { audit, formDetail } from "@/lib/audit";
 import * as svc from "@/lib/orders";
-import type { OrderItem, OrderStatus, ProductCode, Route, Settings } from "@/lib/types";
+import type { OrderItem, OrderStatus, ProductCode, Route, Settings, StockLocation, TTLocation } from "@/lib/types";
 import { todayJST } from "@/lib/dates";
 import { normalizeInvoiceNo } from "@/lib/registration";
 import { EQ720 } from "@/lib/types";
@@ -44,14 +44,14 @@ const ACTION_LABEL: Record<string, string> = {
   createAdminOrderAction: "注文の入力（管理画面）", deleteOrderAction: "注文の削除",
   approveCustomerAction: "取引承認", saveCustomerAction: "取引先の編集", createCustomerAction: "取引先の登録（管理画面）", toggleListedAction: "公式サイト掲載の切替",
   toggleTastingAction: "試飲ボトル設定の切替", deleteCustomerAction: "取引先の削除",
-  addReceiptAction: "TT在庫の入荷登録", saveForecastAction: "予測の保存", publishForecastAction: "6か月予測の確定・送付", saveSettingsAction: "設定の保存",
+  addReceiptAction: "在庫の記録", saveForecastAction: "予測の保存", publishForecastAction: "6か月予測の確定・送付", saveSettingsAction: "設定の保存",
   createBatchAction: "仕込みの追加", issueProductionOrderAction: "仕込み発注", setBatchStatusAction: "仕込みの状態更新",
   applyTxAction: "入金の充当", dismissTxAction: "入金を対応済みに", uploadCsvAction: "入出金CSVの取込", runJobsAction: "日次ジョブの手動実行",
   kuraShipAction: "発送登録（酒造）", kuraAcceptAction: "仕込み発注の受諾（酒造）",
   createTastingAdminAction: "試飲の手動登録", approveTastingAction: "試飲の承認", declineTastingAction: "試飲の見送り", shipTastingAction: "試飲の発送登録",
   setTastingDatesAction: "試飲の日付修正", sendTastingFollowupAction: "試飲フォローの送信", markTastingFollowedAction: "試飲をフォロー済に",
   saveTastingNoteAction: "試飲のメモ", deleteTastingAction: "試飲の削除",
-  setInquiryStatusAction: "お問い合わせの状態変更", deleteInquiryAction: "お問い合わせの削除",
+  setInquiryStatusAction: "お問い合わせの状態変更", deleteInquiryAction: "お問い合わせの削除", draftInquiryReplyAction: "お問い合わせの返信下書き作成", inquiryReplyAction: "お問い合わせの返信下書き保存",
   simulateTextAction: "LINEシミュレーター", simulatePaymentAction: "入金シミュレーター", loginAction: "ログイン", logoutAction: "ログアウト",
 };
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -95,6 +95,10 @@ export async function updateOrderAction(f: FormData) {
   return run(`/admin/orders/${id}?done=%E6%B3%A8%E6%96%87%E5%86%85%E5%AE%B9%E3%82%92%E4%BF%9D%E5%AD%98%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F`, async () => {
     if (!items.length) throw new Error("数量を1本以上入力してください");
     await svc.updateOrderDetails(getStore(), id, items, str(f, "desiredDate") || null, str(f, "adminNote"));
+    await svc.setDeliveryOptions(getStore(), id, {
+      desiredDate: (await getStore().getOrder(id))?.desiredDate ?? null,
+      desiredTime: str(f, "desiredTime") || null, shipFrom: (str(f, "shipFrom") || null) as TTLocation | null,
+    });
   }, undefined, { f, name: "updateOrderAction" });
 }
 export async function markShippedAction(f: FormData) {
@@ -159,6 +163,7 @@ export async function createAdminOrderAction(f: FormData) {
     const o = await svc.createOrderByAdmin(getStore(), {
       customerId, shopId: str(f, "shopId"), items: readItems(num(f, "q720"), num(f, "q1800")),
       desiredDate: str(f, "desiredDate") || null, adminNote: str(f, "adminNote"), mode: str(f, "mode") === "ask" ? "ask" : "confirm",
+      desiredTime: str(f, "desiredTime") || null, shipFrom: (str(f, "shipFrom") || null) as TTLocation | null,
     });
     id = o.id;
     await audit(getStore(), { ...(await currentActor()), action: ACTION_LABEL.createAdminOrderAction, summary: `${o.orderNo} を作成（${o.status}・${o.total.toLocaleString()}円）`, detail: formDetail(f) });
@@ -171,24 +176,39 @@ export async function createAdminOrderAction(f: FormData) {
 }
 
 export async function addReceiptAction(f: FormData) {
-  await requireRole("admin");
-  return run("/admin/stock?done=%E5%85%A5%E8%8D%B7%E3%82%92%E7%99%BB%E9%8C%B2%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F", async () => {
-    const q = num(f, "quantity");
-    if (!Number.isInteger(q) || q === 0 || Math.abs(q) > 100000) throw new Error("本数は 0 以外の整数（-100,000〜100,000）で入力してください");
-    const day = str(f, "receivedOn") || todayJST();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > todayJST()) throw new Error("入荷日は今日以前の日付を入れてください");
-    if (q < 0) {
-      const { stockLevels } = await import("@/lib/stock");
-      const lv = stockLevels(await getStore().listReceipts(), await getStore().listOrders())[str(f, "product") as ProductCode];
-      if (lv.available + q < 0) throw new Error(`利用可能な在庫（${lv.available}本）より多くは減らせません`);
-    }
-    await getStore().addReceipt({
-      id: crypto.randomUUID(), product: str(f, "product") as ProductCode, quantity: q,
-      receivedOn: day, note: str(f, "note"),
-    });
-    // TTへの入荷は原酒の瓶詰め分として仕込みバッチから払い出す（FIFO）
-    if (q > 0) await prodSvc.consumeForBottling(getStore(), q * EQ720[str(f, "product") as ProductCode], `TT入荷 ${q}本`);
-  }, undefined, { f, name: "addReceiptAction" });
+  const as = await requireRole("kura");
+  const who = await currentActor(as === "kura" ? "kura" : "admin");
+  const location = str(f, "location") as StockLocation;
+  let kind = "";
+  try {
+    if (as === "kura" && location !== "酒造") throw new Error("酒造のアカウントでは、酒造の在庫だけ記録できます");
+    kind = await stockOps.recordStock(getStore(), {
+      location, product: str(f, "product") as ProductCode, quantity: num(f, "quantity"), day: str(f, "receivedOn") || todayJST(), note: str(f, "note"), adjust: f.get("adjust") === "on",
+    }, who);
+  } catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
+  back(`/admin/stock?done=${encodeURIComponent(`${location}の在庫を記録しました（${kind}）`)}`);
+}
+// ---- 在庫の移動（酒造と共有） ----
+const transferRun = async (f: FormData, done: string, fn: (who: { actor: string; role: string }) => Promise<unknown>) => {
+  const as = await requireRole("kura");
+  const who = await currentActor(as === "kura" ? "kura" : "admin");
+  try { await fn(who); } catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
+  back(`/admin/stock?done=${encodeURIComponent(done)}`);
+};
+export async function createTransferAction(f: FormData) {
+  return transferRun(f, "移動の予定を登録しました", (who) => stockOps.createTransfer(getStore(), {
+    from: str(f, "from") as StockLocation, to: str(f, "to") as StockLocation, plannedDate: str(f, "plannedDate"), arrivalDate: str(f, "arrivalDate") || null, note: str(f, "note"),
+    items: [{ product: "720" as ProductCode, quantity: num(f, "q720") }, { product: "1800" as ProductCode, quantity: num(f, "q1800") }],
+  }, who));
+}
+export async function shipTransferAction(f: FormData) {
+  return transferRun(f, "移動を「発送済み」にしました", (who) => stockOps.shipTransfer(getStore(), str(f, "id"), str(f, "day"), who));
+}
+export async function arriveTransferAction(f: FormData) {
+  return transferRun(f, "移動を「到着」にしました（移動先の在庫に加えました）", (who) => stockOps.arriveTransfer(getStore(), str(f, "id"), str(f, "day"), who));
+}
+export async function cancelTransferAction(f: FormData) {
+  return transferRun(f, "移動の予定を取り消しました", (who) => stockOps.cancelTransfer(getStore(), str(f, "id"), who));
 }
 
 export async function saveForecastAction(f: FormData) {
@@ -246,7 +266,7 @@ export async function saveSettingsAction(f: FormData) {
 
 export async function kuraShipAction(f: FormData) {
   await requireRole("kura");
-  return run("/kura?done=%E7%99%BA%E9%80%81%E6%B8%88%E3%81%BF%E3%81%AB%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F%EF%BC%88%E3%81%8A%E5%AE%A2%E6%A7%98%E3%81%B8LINE%E3%81%A7%E3%81%8A%E7%9F%A5%E3%82%89%E3%81%9B%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F%EF%BC%89", () => svc.kuraMarkShipped(getStore(), str(f, "id"), str(f, "shipDate") || todayJST(), str(f, "trackingNo")), undefined, { f, name: "kuraShipAction" });
+  return run("/admin/shipping?done=%E7%99%BA%E9%80%81%E6%B8%88%E3%81%BF%E3%81%AB%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F%EF%BC%88%E3%81%8A%E5%AE%A2%E6%A7%98%E3%81%B8LINE%E3%81%A7%E3%81%8A%E7%9F%A5%E3%82%89%E3%81%9B%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F%EF%BC%89", () => svc.kuraMarkShipped(getStore(), str(f, "id"), str(f, "shipDate") || todayJST(), str(f, "trackingNo")), undefined, { f, name: "kuraShipAction" });
 }
 
 // ---- デモ用シミュレーター（デモモードのみ） ----
@@ -290,14 +310,14 @@ export async function loginAction(f: FormData) {
   const jar = await cookies();
   jar.set(roleCookie(role), data.session.access_token, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: data.session.expires_in });
   jar.delete(TOKEN_COOKIE);
-  await audit(getStore(), { actor: data.user!.email ?? "", role, action: ACTION_LABEL.loginAction, summary: role === "kura" ? "酒造ポータルにログイン" : "管理画面にログイン" });
-  redirect(role === "kura" ? "/kura" : "/admin");
+  await audit(getStore(), { actor: data.user!.email ?? "", role, action: ACTION_LABEL.loginAction, summary: role === "kura" ? "管理画面に酒造としてログイン" : "管理画面にログイン" });
+  redirect(role === "kura" ? "/admin/shipping" : "/admin");
 }
 /** 指定したロールだけログアウト（もう一方のログインは残る） */
 export async function logoutAction(f: FormData) {
   const jar = await cookies();
   const role = str(f, "role");
-  if (!isDemoMode()) await audit(getStore(), { ...(await currentActor(role === "kura" ? "kura" : "admin")), action: ACTION_LABEL.logoutAction, summary: role === "kura" ? "酒造ポータルからログアウト" : "管理画面からログアウト" });
+  if (!isDemoMode()) await audit(getStore(), { ...(await currentActor(role === "kura" ? "kura" : "admin")), action: ACTION_LABEL.logoutAction, summary: role === "kura" ? "管理画面（酒造）からログアウト" : "管理画面からログアウト" });
   if (role === "admin" || role === "kura") jar.delete(roleCookie(role));
   else { jar.delete(roleCookie("admin")); jar.delete(roleCookie("kura")); }
   jar.delete(TOKEN_COOKIE);
@@ -411,7 +431,7 @@ export async function issueProductionOrderAction(f: FormData) {
   return run("/admin/production?done=%E4%BB%95%E8%BE%BC%E3%81%BF%E7%99%BA%E6%B3%A8%E3%82%92%E5%87%BA%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F%EF%BC%88%E9%85%92%E9%80%A0%E3%83%9D%E3%83%BC%E3%82%BF%E3%83%AB%E3%81%AB%E8%A1%A8%E7%A4%BA%EF%BC%89", () => prod.issueProductionOrder(getStore(), str(f, "id")), undefined, { f, name: "issueProductionOrderAction" });
 }
 export async function setBatchStatusAction(f: FormData) {
-  await requireRole("admin");
+  await requireRole("kura"); // 酒造も更新できる（酒造と共有の画面）
   return run("/admin/production?done=%E4%BB%95%E8%BE%BC%E3%81%BF%E3%81%AE%E7%8A%B6%E6%85%8B%E3%82%92%E6%9B%B4%E6%96%B0%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F", () => prod.setBatchStatus(getStore(), str(f, "id"), str(f, "status") as BatchStatus, str(f, "date")), undefined, { f, name: "setBatchStatusAction" });
 }
 export async function publishForecastAction(f: FormData) {
@@ -424,7 +444,7 @@ export async function publishForecastAction(f: FormData) {
 }
 export async function kuraAcceptAction(f: FormData) {
   await requireRole("kura");
-  return run("/kura?tab=production&done=%E5%8F%97%E8%AB%BE%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F", () => prod.kuraAcceptBatch(getStore(), str(f, "id")), undefined, { f, name: "kuraAcceptAction" });
+  return run("/admin/production?done=%E5%8F%97%E8%AB%BE%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F", () => prod.kuraAcceptBatch(getStore(), str(f, "id")), undefined, { f, name: "kuraAcceptAction" });
 }
 
 export async function markPaidRowAction(f: FormData) {
@@ -509,6 +529,7 @@ export async function editReceiptAction(f: FormData) {
   try {
     const r = await stockOps.editReceipt(getStore(), str(f, "id"), {
       product: str(f, "product") as ProductCode, quantity: num(f, "quantity"), receivedOn: str(f, "receivedOn"), note: str(f, "note"),
+      location: (str(f, "location") || undefined) as StockLocation | undefined,
     }, who);
     if (r.returnedToBatch) msg += `（減らした ${r.returnedToBatch}本分は、原酒の残量へは自動で戻していません。必要なら仕込み計画で確認してください）`;
   } catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
@@ -519,8 +540,8 @@ export async function deleteReceiptAction(f: FormData) {
   return runDelete("/admin/stock", "入荷履歴を削除しました（内容は作業ログに残っています）", (who) => stockOps.deleteReceipt(getStore(), str(f, "id"), who));
 }
 export async function setBatchRemainingAction(f: FormData) {
-  await requireRole("admin");
-  const who = await currentActor();
+  const as = await requireRole("kura"); // 酒造も棚卸しで直せる
+  const who = await currentActor(as === "kura" ? "kura" : "admin");
   try { await prodSvc.setBatchRemaining(getStore(), str(f, "id"), num(f, "remaining"), str(f, "reason"), who); }
   catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
   back(`/admin/production?done=${encodeURIComponent("原酒の残量を修正しました")}`);
@@ -574,4 +595,50 @@ export async function deleteInquiryAction(f: FormData) {
     await getStore().deleteInquiry(q.id);
     await audit(getStore(), { ...who, action: "お問い合わせの削除", summary: `${q.category}｜${q.name}`, detail: { inquiry: q } });
   });
+}
+
+// ---- お問い合わせへの返信（下書き→確認→info@ から送信） ----
+import * as reply from "@/lib/inquiry-reply";
+const inquiryBack = (f: FormData, msg: string) => {
+  const st = str(f, "st");
+  return `/admin/inquiries?${st ? `st=${encodeURIComponent(st)}&` : ""}done=${encodeURIComponent(msg)}&open=${encodeURIComponent(str(f, "id"))}#q-${str(f, "id")}`;
+};
+const findInquiry = async (id: string) => {
+  const q = (await getStore().listInquiries(2000)).find((x) => x.id === id);
+  if (!q) throw new Error("お問い合わせが見つかりません");
+  return q;
+};
+export async function draftInquiryReplyAction(f: FormData) {
+  await requireRole("admin");
+  return run(inquiryBack(f, "返信の下書きを入れました。内容を確認・修正してから送ってください"), async () => {
+    const q = await findInquiry(str(f, "id"));
+    if (q.repliedAt) throw new Error("このお問い合わせにはすでに返信しています");
+    const d = await reply.draftReply(q);
+    await getStore().saveInquiry({ ...q, replyDraft: d.text });
+  }, undefined, { f, name: "draftInquiryReplyAction" });
+}
+export async function inquiryReplyAction(f: FormData) {
+  await requireRole("admin");
+  const body = String(f.get("body") ?? "");
+  if (str(f, "intent") === "send") {
+    const who = await currentActor();
+    try {
+      await reply.sendReply(getStore(), await findInquiry(str(f, "id")), body, who);
+    } catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
+    back(inquiryBack(f, "返信を送りました（info@ にも控えが届きます）"));
+  }
+  return run(inquiryBack(f, "下書きを保存しました"), async () => {
+    const q = await findInquiry(str(f, "id"));
+    if (q.repliedAt) throw new Error("このお問い合わせにはすでに返信しています");
+    await getStore().saveInquiry({ ...q, replyDraft: body });
+  }, undefined, { f, name: "inquiryReplyAction" });
+}
+
+/** 管理者が「酒造の見え方」を確認する切り替え（Cookie） */
+export async function setViewAction(f: FormData) {
+  await requireRole("kura");
+  const jar = await cookies();
+  if (str(f, "view") === "kura") jar.set(VIEW_COOKIE, "kura", { path: "/", httpOnly: true, sameSite: "lax", maxAge: 60 * 60 * 8 });
+  else jar.delete(VIEW_COOKIE);
+  redirect(str(f, "view") === "kura" ? "/admin/shipping" : "/admin");
 }

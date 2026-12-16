@@ -1,3 +1,4 @@
+import { DELIVERY_TIMES } from "@/lib/types";
 import { getStore } from "@/lib/store";
 import { readMyToken } from "@/lib/regtoken";
 import { deliveryShops, fullAddress } from "@/lib/shops";
@@ -53,6 +54,8 @@ export default async function MyPage({ searchParams }: { searchParams: Promise<{
                 <label>1,800ml（本）<input type="number" name="q1800" min={0} max={9999} defaultValue={usual("1800")} inputMode="numeric" style={{ width: "100%" }} /></label>
               </div>
               <div className="field"><label>お届け希望日（任意）<input type="date" name="desiredDate" min={addDays(todayJST(), 1)} style={{ width: "100%" }} /></label></div>
+              <div className="field"><label>お届け時間帯（任意）<select name="desiredTime" defaultValue="" style={{ width: "100%" }}><option value="">指定なし</option>{DELIVERY_TIMES.map((t) => <option key={t}>{t}</option>)}</select></label>
+                <div className="small muted">配送の状況により、ご希望に添えない場合があります。</div></div>
               <div className="field"><label>ご要望（任意）<textarea name="note" rows={2} style={{ width: "100%" }} /></label></div>
               <p className="small muted">価格・送料はご注文時に計算し、ご請求額をLINEでお送りします。前払い（銀行振込）です。{s.freeShippingMinCases}ケース以上で送料無料。</p>
               <button style={{ width: "100%", padding: 12 }}>注文する</button>
