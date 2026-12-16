@@ -278,3 +278,11 @@ export interface AuditEntry {
   /** 入力内容・削除前のデータなど */
   detail?: unknown;
 }
+
+/** 公式サイトのお問い合わせ */
+export const INQUIRY_CATEGORIES = ["商品について", "取材・メディア掲載", "卸・お取引のご相談", "その他"] as const;
+export type InquiryStatus = "新規" | "対応済み" | "営業・迷惑";
+export interface Inquiry {
+  id: string; createdAt: string; category: string; name: string; company: string; email: string; phone: string; message: string;
+  status: InquiryStatus; spamReason: string; ipHash: string; userAgent: string; mailed: boolean; adminNote: string;
+}

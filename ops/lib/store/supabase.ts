@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
-  BankTransaction, Batch, Customer, Shop, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting, AuditEntry } from "../types";
+  BankTransaction, Batch, Customer, Shop, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting, AuditEntry, Inquiry } from "../types";
 import { DEFAULT_SETTINGS } from "../settings";
 import type { Store } from "./types";
 
@@ -208,6 +208,19 @@ export class SupabaseStore implements Store {
   async deleteTasting(id: string) { check(await this.db.from("tastings").delete().eq("id", id)); }
   async deleteOrder(id: string) { check(await this.db.from("orders").delete().eq("id", id)); } // 出荷指示は on delete cascade
   async deleteCustomer(id: string) { check(await this.db.from("customers").delete().eq("id", id)); } // 店舗は cascade、試飲は set null
+  async listInquiries(limit = 500) {
+    return (check(await this.db.from("inquiries").select("*").order("created_at", { ascending: false }).limit(limit)) as Row[]).map((r): Inquiry => ({
+      id: r.id, createdAt: r.created_at, category: r.category, name: r.name, company: r.company, email: r.email, phone: r.phone, message: r.message,
+      status: r.status, spamReason: r.spam_reason, ipHash: r.ip_hash, userAgent: r.user_agent, mailed: r.mailed, adminNote: r.admin_note ?? "",
+    }));
+  }
+  async saveInquiry(i: Inquiry) {
+    check(await this.db.from("inquiries").upsert({
+      id: i.id, created_at: i.createdAt, category: i.category, name: i.name, company: i.company, email: i.email, phone: i.phone, message: i.message,
+      status: i.status, spam_reason: i.spamReason, ip_hash: i.ipHash, user_agent: i.userAgent, mailed: i.mailed, admin_note: i.adminNote,
+    }));
+  }
+  async deleteInquiry(id: string) { check(await this.db.from("inquiries").delete().eq("id", id)); }
   async addAudit(e: AuditEntry) {
     check(await this.db.from("audit_log").insert({ id: e.id, at: e.at, actor: e.actor, role: e.role, action: e.action, summary: e.summary, detail: e.detail ?? null }));
   }

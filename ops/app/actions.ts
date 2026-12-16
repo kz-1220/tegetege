@@ -51,6 +51,7 @@ const ACTION_LABEL: Record<string, string> = {
   createTastingAdminAction: "試飲の手動登録", approveTastingAction: "試飲の承認", declineTastingAction: "試飲の見送り", shipTastingAction: "試飲の発送登録",
   setTastingDatesAction: "試飲の日付修正", sendTastingFollowupAction: "試飲フォローの送信", markTastingFollowedAction: "試飲をフォロー済に",
   saveTastingNoteAction: "試飲のメモ", deleteTastingAction: "試飲の削除",
+  setInquiryStatusAction: "お問い合わせの状態変更", deleteInquiryAction: "お問い合わせの削除",
   simulateTextAction: "LINEシミュレーター", simulatePaymentAction: "入金シミュレーター", loginAction: "ログイン", logoutAction: "ログアウト",
 };
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -552,4 +553,25 @@ export async function setupRichMenuAction(f: FormData) {
     return { error: errorText(e) };
   }
   back(`/admin/settings?done=${encodeURIComponent(msg)}`);
+}
+
+// ---- 公式サイトのお問い合わせ ----
+export async function setInquiryStatusAction(f: FormData) {
+  await requireRole("admin");
+  return run(`/admin/inquiries?done=${encodeURIComponent("お問い合わせの状態を変更しました")}`, async () => {
+    const q = (await getStore().listInquiries(2000)).find((x) => x.id === str(f, "id"));
+    if (!q) throw new Error("お問い合わせが見つかりません");
+    const status = str(f, "status") as "新規" | "対応済み" | "営業・迷惑";
+    if (!["新規", "対応済み", "営業・迷惑"].includes(status)) throw new Error("状態を選んでください");
+    await getStore().saveInquiry({ ...q, status, adminNote: str(f, "adminNote") || q.adminNote });
+  }, undefined, { f, name: "setInquiryStatusAction" });
+}
+export async function deleteInquiryAction(f: FormData) {
+  await requireRole("admin");
+  return runDelete("/admin/inquiries", "お問い合わせを削除しました（内容は作業ログに残っています）", async (who) => {
+    const q = (await getStore().listInquiries(2000)).find((x) => x.id === str(f, "id"));
+    if (!q) throw new Error("お問い合わせが見つかりません（すでに削除されています）");
+    await getStore().deleteInquiry(q.id);
+    await audit(getStore(), { ...who, action: "お問い合わせの削除", summary: `${q.category}｜${q.name}`, detail: { inquiry: q } });
+  });
 }

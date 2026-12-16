@@ -10,11 +10,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   await requireRole("admin");
   // 試飲のアラート件数をメニューに表示（取得に失敗しても画面は出す）
   const tastingAlerts = await getStore().listTastings().then((l) => l.filter((t) => tastingAlert(t)).length).catch(() => 0);
+  const newInquiries = await getStore().listInquiries(500).then((l) => l.filter((q) => q.status === "新規").length).catch(() => 0);
   return (
     <div className="shell">
       <aside className="side">
         <div className="brand">TEGETEGE<small>TT株式会社 受発注管理</small></div>
-        <AdminNav demo={isDemoMode()} badges={{ "/admin/tastings": tastingAlerts }} />
+        <AdminNav demo={isDemoMode()} badges={{ "/admin/tastings": tastingAlerts, "/admin/inquiries": newInquiries }} />
         {!isDemoMode() && <ActionForm action={logoutAction} style={{ padding: "16px 20px" }}><input type="hidden" name="role" value="admin" /><button className="secondary">ログアウト（管理者）</button></ActionForm>}
       </aside>
       <main className="main"><Flash />{children}</main>

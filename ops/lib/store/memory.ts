@@ -1,5 +1,5 @@
 import type {
-  BankTransaction, Batch, Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting, AuditEntry } from "../types";
+  BankTransaction, Batch, Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting, AuditEntry, Inquiry } from "../types";
 import type { Store } from "./types";
 
 export interface MemoryData {
@@ -14,6 +14,7 @@ export interface MemoryData {
   batches: Batch[];
   tastings: Tasting[];
   audit?: AuditEntry[];
+  inquiries?: Inquiry[];
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -75,6 +76,9 @@ export class MemoryStore implements Store {
     this.data.customers = this.data.customers.filter((c) => c.id !== id);
     for (const t of this.data.tastings ?? []) if (t.customerId === id) t.customerId = null;
   }
+  async listInquiries(limit = 500) { return clone((this.data.inquiries ?? []).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit)); }
+  async saveInquiry(i: Inquiry) { this.data.inquiries ??= []; upsert(this.data.inquiries, i); }
+  async deleteInquiry(id: string) { this.data.inquiries = (this.data.inquiries ?? []).filter((x) => x.id !== id); }
   async addAudit(e: AuditEntry) { this.data.audit ??= []; this.data.audit.unshift(clone(e)); this.data.audit.splice(2000); }
   async listAudit(limit = 200) { return clone((this.data.audit ?? []).slice(0, limit)); }
   async addOutbox(m: OutboxMessage) { this.data.outbox.unshift(clone(m)); this.data.outbox.splice(100); }

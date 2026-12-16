@@ -1,6 +1,6 @@
 import type { Store } from "./store/types";
 
-export interface Mail { to: string; subject: string; html: string; text: string }
+export interface Mail { to: string; subject: string; html: string; text: string; replyTo?: string }
 export interface Mailer { send(m: Mail): Promise<void> }
 
 /** Resend（RESEND_API_KEY）。https://resend.com/docs/api-reference/emails/send-email */
@@ -9,7 +9,7 @@ class ResendMailer implements Mailer {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: process.env.MAIL_FROM || "TEGETEGE <invoice@example.com>", to: [m.to], subject: m.subject, html: m.html, text: m.text }),
+      body: JSON.stringify({ from: process.env.MAIL_FROM || "TEGETEGE <onboarding@resend.dev>", to: [m.to], subject: m.subject, html: m.html, text: m.text, ...(m.replyTo ? { reply_to: m.replyTo } : {}) }),
     });
     if (!res.ok) throw new Error(`Resend ${res.status}: ${await res.text()}`);
   }
@@ -26,6 +26,6 @@ export async function sendMail(store: Store, m: Mail) {
     await store.addOutbox({ id: crypto.randomUUID(), to: m.to, kind: "mail", text: `${m.subject}\n${m.text}`, createdAt: new Date().toISOString() });
   } catch (e) {
     console.error("mail failed", e);
-    await store.addOutbox({ id: crypto.randomUUID(), to: "admin", kind: "admin", text: `請求書メールの送信に失敗しました（${m.to}）: ${e}`, createdAt: new Date().toISOString() });
+    await store.addOutbox({ id: crypto.randomUUID(), to: "admin", kind: "admin", text: `メールの送信に失敗しました（${m.to}・${m.subject}）: ${e}`, createdAt: new Date().toISOString() });
   }
 }
