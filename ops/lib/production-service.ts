@@ -87,3 +87,17 @@ export async function publishForecast(store: Store, rows: ForecastRow[]) {
   const s = await store.getSettings();
   await store.saveSettings({ ...s, forecastPublishedAt: new Date().toISOString() });
 }
+
+/** 原酒の残量を直接修正（棚卸しなどで実際とずれたとき）。0本なら引取完了、0本から戻したら完成・保管中に。作業ログに残す */
+export async function setBatchRemaining(store: Store, id: string, remaining: number, reason: string, who: { actor: string; role: string }) {
+  const b = (await store.listBatches()).find((x) => x.id === id);
+  if (!b) throw new Error("仕込みが見つかりません");
+  if (!["完成・保管中", "引取完了"].includes(b.status)) throw new Error("完成した仕込み（完成・保管中・引取完了）だけ残量を修正できます");
+  intIn(remaining, 0, b.bottles, "残量");
+  if (!reason.trim()) throw new Error("修正の理由を入力してください（例: 12/20 棚卸し）");
+  const next: Batch = { ...b, remaining, status: remaining === 0 ? "引取完了" : "完成・保管中" };
+  await store.saveBatch(next);
+  const { audit } = await import("./audit");
+  await audit(store, { ...who, action: "原酒の残量を修正", summary: `${b.batchNo}: ${b.remaining}本 → ${remaining}本（${reason.trim()}）`, detail: { before: b, after: next, reason } });
+  return next;
+}

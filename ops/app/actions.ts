@@ -517,3 +517,10 @@ export async function deleteReceiptAction(f: FormData) {
   await requireRole("admin");
   return runDelete("/admin/stock", "入荷履歴を削除しました（内容は作業ログに残っています）", (who) => stockOps.deleteReceipt(getStore(), str(f, "id"), who));
 }
+export async function setBatchRemainingAction(f: FormData) {
+  await requireRole("admin");
+  const who = await currentActor();
+  try { await prodSvc.setBatchRemaining(getStore(), str(f, "id"), num(f, "remaining"), str(f, "reason"), who); }
+  catch (e) { unstable_rethrow(e); return { error: errorText(e) }; }
+  back(`/admin/production?done=${encodeURIComponent("原酒の残量を修正しました")}`);
+}

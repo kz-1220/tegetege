@@ -5,7 +5,7 @@ import { formatJa, todayJST } from "@/lib/dates";
 import { currentPlan } from "@/lib/production-service";
 import { addMonthsDate, forecastFromPlan, takeBackWarnings } from "@/lib/production";
 import { ErrorBox, Sample } from "../../ui";
-import { createBatchAction, issueProductionOrderAction, setBatchStatusAction, publishForecastAction } from "../../actions";
+import { createBatchAction, issueProductionOrderAction, setBatchStatusAction, publishForecastAction, setBatchRemainingAction } from "../../actions";
 
 const n = (x: number) => Math.round(x).toLocaleString("ja-JP");
 
@@ -85,6 +85,20 @@ export default async function Production({ searchParams }: { searchParams: Promi
                 </ActionForm>)
               )}
               {b.orderIssuedAt && <> <a className="small" href={`/print/production/${b.id}`} target="_blank">書面</a></>}
+              {(b.status === "完成・保管中" || b.status === "引取完了") && (
+                <details style={{ marginTop: 4 }}>
+                  <summary className="small">残量を修正</summary>
+                  <ActionForm action={setBatchRemainingAction} confirm={`${b.batchNo} の原酒の残量を修正します。よろしいですか？（作業ログに残ります）`} style={{ marginTop: 4 }}>
+                    <input type="hidden" name="id" value={b.id} />
+                    <div className="inline">
+                      <label>残量（720ml換算・本）<input type="number" name="remaining" defaultValue={b.remaining} min={0} max={b.bottles} required style={{ width: 110 }} /></label>
+                      <label>理由<input name="reason" placeholder="例: 12/20 棚卸し" required style={{ width: 200 }} /></label>
+                      <button className="secondary">修正</button>
+                    </div>
+                    <p className="small muted" style={{ margin: "4px 0 0" }}>0本にすると「引取完了」、0本から増やすと「完成・保管中」に戻ります。仕込んだ本数（{n(b.bottles)}本）までです。</p>
+                  </ActionForm>
+                </details>
+              )}
             </td>
           </tr>
         ))}</tbody>

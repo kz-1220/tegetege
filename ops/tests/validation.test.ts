@@ -44,3 +44,17 @@ describe("サーバー側の入力チェック", () => {
     expect(c.phone).toBe("090-1111-2222");
   });
 });
+
+describe("原酒の残量の修正", () => {
+  it("理由つきで修正でき、0本で引取完了・戻すと完成・保管中。仕込み本数を超えない", async () => {
+    const { setBatchRemaining } = await import("@/lib/production-service");
+    const s = store();
+    const who = { actor: "a", role: "admin" };
+    const b = (await s.listBatches()).find((x) => x.status === "完成・保管中")!;
+    await expect(setBatchRemaining(s, b.id, 10, "", who)).rejects.toThrow("理由");
+    await expect(setBatchRemaining(s, b.id, b.bottles + 1, "棚卸し", who)).rejects.toThrow("残量");
+    expect((await setBatchRemaining(s, b.id, 0, "棚卸し", who)).status).toBe("引取完了");
+    expect((await setBatchRemaining(s, b.id, 5, "棚卸し", who))).toMatchObject({ status: "完成・保管中", remaining: 5 });
+    expect((await s.listAudit())[0].action).toBe("原酒の残量を修正");
+  });
+});
