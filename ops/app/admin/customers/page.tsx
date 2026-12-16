@@ -6,12 +6,12 @@ import { formatJa } from "@/lib/dates";
 import { Sample, ErrorBox, itemsText } from "../../ui";
 import { linkCode } from "@/lib/admin-ops";
 import { ShopRows } from "../shop-rows";
-import { approveCustomerAction, saveCustomerAction, toggleListedAction } from "../../actions";
+import { deleteCustomerAction, approveCustomerAction, saveCustomerAction, toggleListedAction } from "../../actions";
 
 export default async function Customers({ searchParams }: { searchParams: Promise<{ error?: string; edit?: string; created?: string }> }) {
   const { error, edit, created } = await searchParams;
   const store = getStore();
-  const [customers, s] = await Promise.all([store.listCustomers(), store.getSettings()]);
+  const [customers, s, orders] = await Promise.all([store.listCustomers(), store.getSettings(), store.listOrders()]);
   const pending = customers.filter((c) => !c.approved);
   const editing = customers.find((c) => c.id === edit);
   const q = (p: "720" | "1800") => editing?.usualItems.find((i) => i.product === p)?.quantity ?? 0;
@@ -51,51 +51,89 @@ export default async function Customers({ searchParams }: { searchParams: Promis
           <button>保存</button> <a className="btn secondary" href="/admin/customers">閉じる</a>
         </ActionForm>
       )}
-      {customers.sort((a, b) => Number(a.approved) - Number(b.approved)).map((c) => (
+      {customers.sort((a, b) => Number(a.approved) - Number(b.approved)).map((c) => {
+        const orderCount = orders.filter((o) => o.customerId === c.id).length;
+        const Row = ({ k, children }: { k: string; children: React.ReactNode }) => <><dt>{k}</dt><dd>{children}</dd></>;
+        return (
         <div className="card" key={c.id}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-            <div>
-              <b style={{ fontSize: 16 }}>{c.storeName}</b> <Sample on={c.sample} />{" "}
-              {c.approved ? <span className="badge b-入金確認済">取引承認済</span> : <span className="badge b-承認待ち">審査中</span>}{" "}
-              {c.lineUserId ? <span className="badge">LINE連携済</span> : <span className="badge b-要確認">LINE未連携（連携コード: 連携 {linkCode(c.id)}）</span>}
-              <div className="small muted">{[c.companyKana, c.representative && `代表 ${c.representative}`, (c.contactName || c.phone || c.contactEmail) && `担当 ${[c.contactName, c.phone, c.contactEmail].filter(Boolean).join("・")}`].filter(Boolean).join(" ／ ") || "（会社情報は未入力）"}</div>
-              <div className="small">請求書: {c.billingEmail || "—"} ／ 登録番号: {c.invoiceRegNo || "なし"} ／ 振込名義: {c.kanaName}{c.virtualAccount && ` ／ 口座 ${c.virtualAccount}`}</div>
-              <div className="small">月間予定 {c.monthlyVolume}本 ／ いつもの: {c.usualItems.length ? itemsText(c.usualItems) : "—"} ／
-                確認: {c.isBusiness ? "事業者✓" : "事業者✗"} {c.isAdultConfirmed ? "20歳以上✓" : "20歳以上✗"} {c.termsAgreedAt && `取引条件同意 ${formatJa(c.termsAgreedAt.slice(0, 10))}`}</div>
+            <div style={{ flex: 1, minWidth: 280 }}>
+              <b style={{ fontSize: 17 }}>{c.storeName}</b> <Sample on={c.sample} />{" "}
+              {c.approved ? <span className="badge b-入金確認済">取引中（承認済み）</span> : <span className="badge b-承認待ち">審査中（未承認）</span>}
+              <div className="small" style={{ marginTop: 6, padding: "6px 10px", borderRadius: 6, background: c.lineUserId ? "#eef5ee" : "#fdf0ec" }}>
+                {c.lineUserId ? <>LINE: <b>つながっています</b>（注文・お知らせはLINEで届きます）</> : <>
+                  LINE: <b style={{ color: "var(--red)" }}>まだつながっていません</b>。お客様に公式LINEを友だち追加してもらい、トークで <b>連携 {linkCode(c.id)}</b> と送ってもらうと、この取引先とLINEがつながります。
+                </>}
+              </div>
+              <dl className="kv">
+                <Row k="会社名カナ">{c.companyKana || "—"}</Row>
+                <Row k="代表者">{c.representative || "—"}</Row>
+                <Row k="担当者">{[c.contactName, c.phone, c.contactEmail].filter(Boolean).join("　") || "—"}</Row>
+                <Row k="請求書の送付先">{c.billingEmail || "—"}</Row>
+                <Row k="インボイス登録番号">{c.invoiceRegNo || "なし"}</Row>
+                <Row k="振込名義（照合用）">{c.kanaName || "—"}{c.virtualAccount && `（口座 ${c.virtualAccount}）`}</Row>
+                <Row k="月間の予定本数">{c.monthlyVolume}本</Row>
+                <Row k="いつもの注文">{c.usualItems.length ? itemsText(c.usualItems) : "—"}</Row>
+                <Row k="確認事項">{c.isBusiness ? "事業者 ✓" : "事業者 ✗"}　{c.isAdultConfirmed ? "20歳以上 ✓" : "20歳以上 ✗"}　{c.termsAgreedAt ? `取引条件に同意 ${formatJa(c.termsAgreedAt.slice(0, 10))}` : "取引条件 未同意"}</Row>
+                <Row k="注文">{orderCount ? `${orderCount}件` : "まだありません"}</Row>
+              </dl>
             </div>
             <div style={{ display: "flex", gap: 6, alignItems: "flex-start", flexWrap: "wrap" }}>
               {!c.approved && c.isBusiness && c.isAdultConfirmed && (
-                <ActionForm action={approveCustomerAction}><input type="hidden" name="id" value={c.id} /><button>取引承認</button></ActionForm>
+                <ActionForm action={approveCustomerAction} confirm={`${c.storeName} を取引承認します。${c.lineUserId ? "お客様にLINEでお知らせが届きます。" : ""}よろしいですか？`}><input type="hidden" name="id" value={c.id} /><button>取引承認</button></ActionForm>
               )}
               <a className="btn secondary" href={`/admin/customers?edit=${c.id}`}>編集</a>
               {c.approved && <a className="btn secondary" href={`/admin/orders/new?customer=${c.id}`}>注文を入力</a>}
             </div>
           </div>
-          <div className="table-wrap" style={{ marginTop: 8 }}>
+          <h3 style={{ margin: "12px 0 6px", fontSize: 14 }}>店舗（{c.shops.length}）</h3>
+          <div className="table-wrap">
             <table>
-              <thead><tr><th>店舗</th><th>住所</th><th>電話</th><th>配送先</th><th>公式サイトの掲載内容</th><th>公式サイトに載せる</th></tr></thead>
-              <tbody>{c.shops.map((sh) => (
+              <thead><tr><th>店舗</th><th>住所・電話</th><th>配送先</th><th>公式サイト「飲めるお店」</th></tr></thead>
+              <tbody>{c.shops.map((sh) => {
+                const listState = !sh.listingConsent ? "お店の掲載同意なし（載せられません）"
+                  : sh.listed ? "掲載中" : !c.approved ? "取引承認後に載せられます" : !sh.category ? "業態が未入力（「編集」で入れると載せられます）" : "載せていません";
+                return (
                 <tr key={sh.id}>
-                  <td>{sh.name}</td><td>{sh.postalCode && `〒${sh.postalCode} `}{fullAddress(sh)}</td><td>{sh.phone}</td><td>{sh.isDelivery ? "✓" : "—"}</td>
+                  <td><b>{sh.name}</b></td>
+                  <td>{sh.postalCode && `〒${sh.postalCode.replace(/^(\d{3})(\d{4})$/, "$1-$2")} `}{fullAddress(sh)}<div className="small muted">{sh.phone || "電話なし"}</div></td>
+                  <td>{sh.isDelivery ? "使う" : "使わない"}</td>
                   <td className="small">
-                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                      {sh.photoUrl ? <img src={sh.photoUrl} alt="" style={{ width: 64, height: 36, objectFit: "cover", borderRadius: 4 }} /> : <span className="muted" style={{ width: 64 }}>写真なし</span>}
-                      <div><b>{shopDisplayName(sh)}</b> {sh.category ? <span className="badge">{sh.category}</span> : <span style={{ color: "var(--red)" }}>業態未入力</span>}
-                        <div>{sh.instagramUrl ? <a href={sh.instagramUrl} target="_blank" rel="noopener noreferrer">Instagram</a> : <span className="muted">Instagramなし</span>} ／ <a href={mapLink(sh)} target="_blank" rel="noopener noreferrer">地図{sh.mapUrl ? "" : "（住所から）"}</a></div></div>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                      <span style={{ fontWeight: 700, color: sh.listed ? "var(--green)" : undefined }}>{listState}</span>
+                      {sh.listingConsent && (sh.listed || (c.approved && sh.category)) && (
+                        <ActionForm action={toggleListedAction} className="inline" confirm={sh.listed ? `${shopDisplayName(sh)} を公式サイトから外します。よろしいですか？` : `${shopDisplayName(sh)} を公式サイトの「飲めるお店」に載せます。よろしいですか？`}>
+                          <input type="hidden" name="id" value={c.id} /><input type="hidden" name="shopId" value={sh.id} />
+                          <button className="secondary">{sh.listed ? "掲載をやめる" : "掲載する"}</button>
+                        </ActionForm>
+                      )}
                     </div>
-                  </td>
-                  <td>
-                    {sh.listingConsent ? (
-                      <ActionForm action={toggleListedAction} className="inline"><input type="hidden" name="id" value={c.id} /><input type="hidden" name="shopId" value={sh.id} />
-                        <button className={sh.listed ? "" : "secondary"} disabled={!sh.listed && (!c.approved || !sh.category)} title={!c.approved ? "取引承認後に載せられます" : !sh.category ? "業態を入力すると載せられます" : ""}>{sh.listed ? "ON（掲載中）" : "OFF"}</button></ActionForm>
-                    ) : <span className="small muted">掲載の同意なし</span>}
+                    {sh.listingConsent && (
+                      <div className="muted" style={{ marginTop: 4 }}>
+                        表示名「{shopDisplayName(sh)}」{sh.category && `・${sh.category}`}・写真{sh.photoUrl ? "あり" : "なし（商品写真）"}・
+                        {sh.instagramUrl ? <a href={sh.instagramUrl} target="_blank" rel="noopener noreferrer">Instagram</a> : "Instagramなし"}・
+                        <a href={mapLink(sh)} target="_blank" rel="noopener noreferrer">地図</a>
+                      </div>
+                    )}
                   </td>
                 </tr>
-              ))}</tbody>
+                );
+              })}</tbody>
             </table>
           </div>
+          <details style={{ marginTop: 8 }}>
+            <summary className="small muted">取引先の削除</summary>
+            <p className="small muted">{orderCount ? `注文が ${orderCount} 件あるため削除できません。先に注文を削除してください。` : "テストで作った取引先などを消すときに使います。店舗もいっしょに消え、内容は作業ログに残ります。"}</p>
+            {!orderCount && (
+              <ActionForm action={deleteCustomerAction} confirm={`取引先「${c.storeName}」と店舗${c.shops.length}件を削除します。元に戻せません。本当に削除しますか？`}>
+                <input type="hidden" name="id" value={c.id} />
+                <button style={{ background: "var(--red)", borderColor: "var(--red)", color: "#fff" }}>この取引先を削除する</button>
+              </ActionForm>
+            )}
+          </details>
         </div>
-      ))}
+        );
+      })}
       <p className="small muted">新規の取引先は、LINEで話しかけると届く登録フォーム（/register）から申請されるほか、「取引先を登録」から管理画面で直接登録できます。LINE未連携の取引先は、トークで「連携 ＋コード」を送ってもらうと紐づきます。「公式サイトに載せる」を ON にした店舗は、LPの「飲めるお店」に表示されます（公開API <a href="/api/public/stores">/api/public/stores</a>。担当者・電話・メールは出しません）。</p>
     </>
   );

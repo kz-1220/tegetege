@@ -14,6 +14,7 @@ import { sendMail } from "./mail";
 import { invoiceEmail } from "./invoice-mail";
 import { registerUrl, tastingUrl } from "./regtoken";
 import { recordCustomerMessage } from "./tastings";
+import { audit } from "./audit";
 import { push, reply, type LineMessage } from "./line";
 import { AGE_NOTICE } from "./settings";
 import { providerOf } from "./payments/provider";
@@ -135,6 +136,7 @@ export async function handleText(store: Store, lineUserId: string, body: string,
     const linked = await linkLineUser(store, lineUserId, code);
     if (linked) {
       await notifyAdmin(store, `LINE連携: ${linked.storeName}`);
+      await audit(store, { actor: "お客様（LINE）", action: "LINE連携", summary: linked.storeName, detail: { customerId: linked.id } });
       return reply(store, lineUserId, replyToken, [text(`${linked.storeName} 様のLINE連携が完了しました。` +
         (linked.approved ? (s.salesEnabled ? "ご注文はこちらのLINEに「720を6本、来週金曜までに」のようにお送りください。" : "ご注文の受付は2027年4月開始予定です。開始時にお知らせします。") : "お取引登録の確認が済みましたらお知らせします。") + "\n" + AGE_NOTICE)]);
     }
@@ -178,6 +180,7 @@ export async function handleText(store: Store, lineUserId: string, body: string,
   }
   const order = { ...priced(base, s, today), status: "承認待ち" as OrderStatus };
   await store.saveOrder(order);
+  await audit(store, { actor: "お客様（LINE）", action: "LINEで注文", summary: `${order.orderNo} ${customer.storeName}（承認待ち）`, detail: { orderId: order.id, text: trimmed } });
   await reply(store, lineUserId, replyToken, [orderFlex(order, customer, s, paymentSchedule(route, today, parsed.desiredDate, s).adjusted)]);
   return order;
 }
@@ -206,10 +209,12 @@ export async function handlePostback(store: Store, lineUserId: string, data: str
 
   if (action === "fix") {
     await store.saveOrder({ ...order, status: "キャンセル", adminNote: "お客様が修正を選択", updatedAt: now() });
+    await audit(store, { actor: "お客様（LINE）", action: "注文書を修正（キャンセル）", summary: `${order.orderNo} ${customer.storeName}`, detail: { orderId: order.id } });
     return reply(store, lineUserId, replyToken, [text("お手数ですが、修正後のご注文内容をもう一度お送りください。\n" + AGE_NOTICE)]);
   }
   if (action === "approve") {
     const r = await confirmOrder(store, order, customer);
+    await audit(store, { actor: "お客様（LINE）", action: "注文書を承認", summary: `${order.orderNo} ${customer.storeName} → ${r.order.status}`, detail: { orderId: order.id } });
     return reply(store, lineUserId, replyToken, [text(r.message)]);
   }
 }

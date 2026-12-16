@@ -12,6 +12,7 @@ import { StatusBadge, RouteBadge, Sample, ErrorBox } from "../../../ui";
 import {
   changeStatusAction, overrideRouteAction, splitOrderAction, updateOrderAction, markShippedAction,
   markPaidAction, extendDeadlineAction,
+  deleteOrderAction,
 } from "../../../actions";
 
 export default async function OrderDetail({ params, searchParams }: {
@@ -151,6 +152,14 @@ export default async function OrderDetail({ params, searchParams }: {
       {closed && o.status === "発送済み" && (
         <ActionForm action={changeStatusAction}><input type="hidden" name="id" value={o.id} /><input type="hidden" name="to" value="納品済み" /><button>納品済みにする</button></ActionForm>
       )}
+      <details className="card" style={{ marginTop: 16 }}>
+        <summary className="small">注文の削除</summary>
+        <p className="small muted">テストの注文や二重登録を消すときに使います。通常の取り消しは「ステータス変更 → キャンセル」を使ってください（請求・入金の記録が残ります）。削除した注文の内容は作業ログに残ります。</p>
+        <ActionForm action={deleteOrderAction} confirm={`${o.orderNo}（${yen(o.total)}・${o.status}）を削除します。${o.paidAt ? "この注文は入金済みです。" : ""}${o.shipDate ? "発送済みです。" : ""}元に戻せません。本当に削除しますか？`}>
+          <input type="hidden" name="id" value={o.id} />
+          <button style={{ background: "var(--red)", borderColor: "var(--red)", color: "#fff" }}>この注文を削除する</button>
+        </ActionForm>
+      </details>
     </>
   );
 }

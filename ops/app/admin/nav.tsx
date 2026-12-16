@@ -12,6 +12,7 @@ const ITEMS: { href: string; label: string; match: (p: string) => boolean }[] = 
   { href: "/admin/stock", label: "TT在庫", match: (p) => p.startsWith("/admin/stock") },
   { href: "/admin/summary", label: "月次集計・予測", match: (p) => p.startsWith("/admin/summary") },
   { href: "/admin/settings", label: "設定", match: (p) => p.startsWith("/admin/settings") },
+  { href: "/admin/logs", label: "作業ログ", match: (p) => p.startsWith("/admin/logs") },
 ];
 
 /** サイドメニュー（今いる画面の項目を強調） */

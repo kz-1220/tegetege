@@ -262,3 +262,16 @@ export interface Tasting {
   createdAt: string;
   updatedAt: string;
 }
+
+/** 作業ログ（誰が・いつ・何をしたか。削除した内容もここに残す） */
+export interface AuditEntry {
+  id: string;
+  at: string;
+  /** 操作した人（メールアドレス）。お客様・自動処理は「お客様（LINE）」「自動（日次ジョブ）」など */
+  actor: string;
+  role: string;
+  action: string;
+  summary: string;
+  /** 入力内容・削除前のデータなど */
+  detail?: unknown;
+}

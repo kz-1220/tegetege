@@ -9,13 +9,28 @@ export const TOKEN_COOKIE = "ops_token";
 /** ロールごとのCookie。同じブラウザで管理者と酒造に同時ログインできる */
 export const roleCookie = (role: Role) => `ops_token_${role}`;
 
-async function roleOfToken(token: string | undefined): Promise<Role | null> {
+async function userOfToken(token: string | undefined): Promise<{ role: Role; email: string } | null> {
   if (!token) return null;
   const db = serviceClient();
   const { data } = await db.auth.getUser(token);
   if (!data.user) return null;
   const { data: p } = await db.from("profiles").select("role").eq("id", data.user.id).maybeSingle();
-  return (p?.role as Role) ?? null;
+  return p?.role ? { role: p.role as Role, email: data.user.email ?? data.user.id } : null;
+}
+async function roleOfToken(token: string | undefined): Promise<Role | null> {
+  return (await userOfToken(token))?.role ?? null;
+}
+
+/** 作業ログ用: 操作した人（管理画面なら管理者、酒造ポータルなら酒造のアカウント） */
+export async function currentActor(prefer: Role = "admin"): Promise<{ actor: string; role: string }> {
+  if (isDemoMode()) return { actor: "デモ", role: "demo" };
+  const jar = await cookies();
+  const order: Role[] = prefer === "kura" ? ["kura", "admin"] : ["admin", "kura"];
+  for (const r of order) {
+    const u = await userOfToken(jar.get(roleCookie(r))?.value);
+    if (u) return { actor: u.email, role: u.role };
+  }
+  return { actor: "不明", role: "" };
 }
 
 /** ログイン中のロール（管理者・酒造の両方にログインしていることがある） */

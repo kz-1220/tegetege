@@ -121,3 +121,8 @@ label.check { display: flex; gap: 8px; align-items: flex-start; color: var(--ink
 label.check input { margin-top: 3px; }
 @media print { .no-print { display: none !important; } .shell { display: block; } .side { display: none; } }
 label.check input, .ship label.check input { width: auto; flex: none; }
+
+/* 項目名つきの一覧（取引先カードなど） */
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0 0; font-size: 13px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }

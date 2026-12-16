@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
-  BankTransaction, Batch, Customer, Shop, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting } from "../types";
+  BankTransaction, Batch, Customer, Shop, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting, AuditEntry } from "../types";
 import { DEFAULT_SETTINGS } from "../settings";
 import type { Store } from "./types";
 
@@ -200,6 +200,16 @@ export class SupabaseStore implements Store {
       source: t.source, ship_date: t.shipDate, tracking_no: t.trackingNo, arrival_date: t.arrivalDate, customer_messaged_at: t.customerMessagedAt,
       followup_sent_at: t.followupSentAt, admin_note: t.adminNote, created_at: t.createdAt, updated_at: t.updatedAt,
     }));
+  }
+  async deleteTasting(id: string) { check(await this.db.from("tastings").delete().eq("id", id)); }
+  async deleteOrder(id: string) { check(await this.db.from("orders").delete().eq("id", id)); } // 出荷指示は on delete cascade
+  async deleteCustomer(id: string) { check(await this.db.from("customers").delete().eq("id", id)); } // 店舗は cascade、試飲は set null
+  async addAudit(e: AuditEntry) {
+    check(await this.db.from("audit_log").insert({ id: e.id, at: e.at, actor: e.actor, role: e.role, action: e.action, summary: e.summary, detail: e.detail ?? null }));
+  }
+  async listAudit(limit = 200) {
+    return (check(await this.db.from("audit_log").select("*").order("at", { ascending: false }).limit(limit)) as Row[])
+      .map((r): AuditEntry => ({ id: r.id, at: r.at, actor: r.actor, role: r.role, action: r.action, summary: r.summary, detail: r.detail }));
   }
   async addOutbox(m: OutboxMessage) {
     check(await this.db.from("message_log").insert({ to_user: m.to, kind: m.kind, text: m.text, flex: m.flex ?? null }));

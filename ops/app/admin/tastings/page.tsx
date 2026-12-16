@@ -7,7 +7,7 @@ import { followupDue, FOLLOWUP_DAYS, ARRIVAL_DAYS, FOLLOWUP_TEXT, tastingAlert, 
 import { ErrorBox, Sample } from "../../ui";
 import {
   approveTastingAction, createTastingAdminAction, declineTastingAction, saveTastingNoteAction, sendTastingFollowupAction,
-  setTastingDatesAction, shipTastingAction, markTastingFollowedAction,
+  setTastingDatesAction, shipTastingAction, markTastingFollowedAction, deleteTastingAction,
 } from "../../actions";
 
 const LABEL: Record<TastingStatus, string> = {
@@ -140,6 +140,14 @@ function TastingCard({ t, today, customer, alert }: { t: Tasting; today: string;
         <input name="adminNote" defaultValue={t.adminNote} placeholder="社内メモ（感想・次の連絡など）" style={{ width: 360 }} />
         <button className="secondary">メモを保存</button>
       </ActionForm>
+      <details style={{ marginTop: 6 }}>
+        <summary className="small muted">この試飲の申込を削除</summary>
+        <ActionForm action={deleteTastingAction} confirm={`「${t.shopName}」の試飲の申込（${t.status}）を削除します。${t.shipDate ? "TT在庫の出庫記録はそのまま残ります。" : ""}元に戻せません。本当に削除しますか？`} style={{ marginTop: 6 }}>
+          <input type="hidden" name="id" value={t.id} />
+          <span className="small muted">テストや重複の申込を消すときに使います。内容は作業ログに残ります。</span>{" "}
+          <button style={{ background: "var(--red)", borderColor: "var(--red)", color: "#fff" }}>削除する</button>
+        </ActionForm>
+      </details>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { validateRegistration, type RegistrationInput, type ShopInput } from "@/
 import { syncLegacy } from "@/lib/shops";
 import { saveShopPhoto } from "@/lib/photos";
 import { linkTastingCustomer } from "@/lib/tastings";
+import { audit } from "@/lib/audit";
 import { push } from "@/lib/line";
 import { notifyAdmin } from "@/lib/orders";
 import type { Customer } from "@/lib/types";
@@ -61,6 +62,7 @@ export async function registerAction(_prev: RegisterState, f: FormData): Promise
   });
   await store.saveCustomer(c);
   await linkTastingCustomer(store, lineUserId, c.id);
+  await audit(store, { actor: "お客様（LINE）", action: "取引登録の申請", summary: `${c.storeName}（店舗${c.shops.length}件）`, detail: { customerId: c.id } });
   await push(store, lineUserId, [{ type: "text", text: `${c.storeName} 様、お取引登録の申請を受け付けました（審査中）。承認しましたらこちらのLINEでお知らせします。` }]);
   await notifyAdmin(store, `取引登録の申請: ${c.storeName}（店舗${c.shops.length}件・月間予定${c.monthlyVolume}本）`);
   return { errors: [], done: true, input };
