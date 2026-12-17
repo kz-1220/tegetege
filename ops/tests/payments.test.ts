@@ -60,7 +60,7 @@ describe("入金照合", () => {
 describe("出荷の解放・日次ジョブ", () => {
   it("酒造の出荷指示は入金確認まで酒造ポータルに出ない", async () => {
     const store = new MemoryStore(seedData("2026-12-08"));
-    const o = (await handleText(store, "U-sample-c4", "720を12本、来週金曜着で", null, { bypassSalesGate: true })) as Order;
+    const o = (await handleText(store, "U-sample-c4", "720を5ケース、来週金曜着で", null, { bypassSalesGate: true })) as Order;
     expect(o.route).toBe("KURA");
     await handlePostback(store, "U-sample-c4", `action=approve&order=${o.id}`, null, { bypassSalesGate: true });
     const billed = (await store.getOrder(o.id))!;

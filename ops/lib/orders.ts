@@ -4,7 +4,7 @@ import type { Store } from "./store/types";
 import { decideRoute, estimateDate, paymentSchedule } from "./routing";
 const estimateDateFor = (r: Route, today: string, s: Settings) => estimateDate(r, today, null, s);
 import { fitsInStock, stockLevels, type StockLevel } from "./stock";
-import { computePricing, yen } from "./pricing";
+import { computePricing, needsShippingQuote, yen } from "./pricing";
 import { assertTransition } from "./status";
 import { formatJa, todayJST } from "./dates";
 import { OFF_TOPIC_MESSAGE, applyExtraction, askText, classifyAndExtract, draftSummary, isExpired, missingSlots, newDraft } from "./order-dialog";
@@ -38,7 +38,7 @@ export function confirmOutcome(route: Route, items: OrderItem[], levels: Record<
 
 /** 価格・お届け予定・振込期限を再計算 */
 export function priced(o: Order, s: Settings, today = todayJST()): Order {
-  const p = computePricing(o.items, o.route, s);
+  const p = computePricing(o.items, o.route, s, o.shippingQuote ?? null);
   const sch = paymentSchedule(o.route, today, o.desiredDate, s);
   return {
     ...o, subtotal: p.subtotal, discount: p.discount, shippingFee: p.shippingFee, tax: p.tax, total: p.total,
@@ -269,7 +269,13 @@ export async function handlePostback(store: Store, lineUserId: string, data: str
     await store.saveOrder(next);
     return reply(store, lineUserId, replyToken, [orderFlex(next, customer, s, paymentSchedule(next.route, today, next.desiredDate, s).adjusted)]);
   }
-  if (action === "cancel" && (order.status === "承認待ち" || order.status === "下書き")) {
+  if (action === "accept_quote") {
+    if (order.status !== "送料見積り待ち" || (order.shippingQuote ?? null) === null)
+      return reply(store, lineUserId, replyToken, [text(`このご注文（${order.orderNo}）は送料のお見積りをお送りしている状態ではありません。`)]);
+    const r = await confirmOrder(store, order, customer);
+    return reply(store, lineUserId, replyToken, [text(r.message)]);
+  }
+  if (action === "cancel" && ["承認待ち", "下書き", "送料見積り待ち"].includes(order.status)) {
     await store.saveOrder({ ...order, status: "キャンセル", adminNote: "お客様がキャンセルを選択", updatedAt: now() });
     const d = await store.getOrderDraft(customer.id);
     if (d && (d.orderId === order.id || !d.orderId)) await store.deleteOrderDraft(customer.id);
@@ -300,6 +306,7 @@ export async function handlePostback(store: Store, lineUserId: string, data: str
 
 /** お客様の承認: 在庫引当 → 入金待ち（請求）、TT在庫不足は要確認 */
 export async function confirmOrder(store: Store, order: Order, customer: Customer): Promise<{ order: Order; message: string }> {
+  if (await awaitsShippingQuote(store, order)) return holdForShippingQuote(store, order, customer);
   if (customer.postpayEnabled && order.kind === "通常") return confirmPostpay(store, order, customer);
   const out = confirmOutcome(order.route, order.items, await levelsFor(store, order.id));
   assertTransition(order.status, out.status);
@@ -310,6 +317,52 @@ export async function confirmOrder(store: Store, order: Order, customer: Custome
     return { order: next, message: `ご注文を承りました（${order.orderNo}）。在庫を確認してご連絡します。\n${AGE_NOTICE}` };
   }
   return requestPayment(store, order, customer, out.reserve);
+}
+
+/** 送料の見積りが必要でまだ無い（1配送30本未満・通常注文） */
+async function awaitsShippingQuote(store: Store, o: Order) {
+  return o.kind === "通常" && (o.shippingQuote ?? null) === null && needsShippingQuote(o.items, await store.getSettings());
+}
+export const SHIPPING_QUOTE_NOTICE = "送料は別途お見積りしてご連絡します（お見積りの金額を確認いただいてから確定）。";
+
+function shipToText(c: Customer, o: Order) {
+  if (o.shipToAddress) return o.shipToAddress;
+  const sh = shipToShop(c, o);
+  return sh ? `${sh.name} ${fullAddress(sh)}` : c.address;
+}
+
+/** 30本未満の確定: 「送料見積り待ち」にして出荷・振込案内へは進めず、管理者にアラート */
+async function holdForShippingQuote(store: Store, order: Order, customer: Customer): Promise<{ order: Order; message: string }> {
+  const s = await store.getSettings();
+  assertTransition(order.status, "送料見積り待ち");
+  const next: Order = { ...priced(order, s), status: "送料見積り待ち", updatedAt: now() };
+  await store.saveOrder(next);
+  const bottles = next.items.map((i) => `${i.product}ml ${i.quantity}本`).join("・");
+  await notifyAdmin(store, `送料見積りが必要な注文があります: ${next.orderNo}（${customer.storeName}・${bottles}・届け先 ${shipToText(customer, next)}）。管理画面の注文詳細で送料を入力して送ってください。`);
+  return {
+    order: next,
+    message: [
+      `ご注文を受け付けました（${next.orderNo}）。`,
+      SHIPPING_QUOTE_NOTICE,
+      `■商品代金 ${yen(next.total)}（税込・送料別）`,
+      AGE_NOTICE,
+    ].join("\n"),
+  };
+}
+
+/** 管理者が送料（税抜）を入力 → お店に送料込みの合計をLINEで送る（お店の「承諾」で確定） */
+export async function sendShippingQuote(store: Store, id: string, fee: number) {
+  const o = await store.getOrder(id);
+  if (!o) throw new Error("注文が見つかりません");
+  if (o.status !== "送料見積り待ち") throw new Error("送料見積り待ちの注文ではありません");
+  intIn(fee, 0, 1_000_000, "送料");
+  const c = await store.getCustomer(o.customerId);
+  if (!c) throw new Error("取引先が見つかりません");
+  const s = await store.getSettings();
+  const next: Order = { ...priced({ ...o, shippingQuote: fee }, s), updatedAt: now() };
+  await store.saveOrder(next);
+  await push(store, c.lineUserId, [orderFlex(next, c, s, false, "quote")]);
+  return next;
 }
 
 /** 後払いの支払期限 = お届け月の翌月末（月末締め・翌月末払い） */
@@ -333,7 +386,7 @@ async function confirmPostpay(store: Store, order: Order, customer: Customer): P
     return { order: next, message: `ご注文を承りました（${order.orderNo}）。在庫を確認してご連絡します。\n${POSTPAY_NOTICE}\n${AGE_NOTICE}` };
   }
   // 後払いは入金を経ずに出荷待ちへ（この経路だけで許可。管理画面の状態変更では飛ばせない）
-  if (order.status !== "承認待ち" && order.status !== "要確認") throw new Error(`ステータスを「${order.status}」から「出荷待ち」へは変更できません`);
+  if (!["承認待ち", "要確認", "送料見積り待ち"].includes(order.status)) throw new Error(`ステータスを「${order.status}」から「出荷待ち」へは変更できません`);
   const next: Order = { ...base, status: "出荷待ち", stockReserved: order.route === "TT" };
   await store.saveOrder(next);
   if (next.route === "KURA") await ensureInstruction(store, next, customer);
@@ -381,6 +434,7 @@ export async function changeStatus(store: Store, id: string, to: OrderStatus) {
   if (!o) throw new Error("注文が見つかりません");
   if (to === "入金確認済") return markPaid(store, id, o.total, "管理者が手動で確認");
   if (to === "入金待ち") {
+    if (await awaitsShippingQuote(store, o)) throw new Error("送料の見積りが未入力です。先に「送料を入力して送る」を行ってください");
     const c = await store.getCustomer(o.customerId);
     if (!c) throw new Error("取引先が見つかりません");
     assertTransition(o.status, to);

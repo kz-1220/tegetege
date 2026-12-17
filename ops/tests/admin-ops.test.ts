@@ -60,9 +60,9 @@ describe("管理画面からの注文入力", () => {
   it("その場で確定すると入金待ち（またはTT在庫不足で要確認）になり、価格はLINE注文と同じ計算", async () => {
     const store = await fresh();
     const c = (await store.listCustomers()).find((x) => x.approved)!;
-    const o = await createOrderByAdmin(store, { customerId: c.id, shopId: c.shops[0].id, items: readItems(12, 0), desiredDate: null, adminNote: "電話", mode: "confirm" });
+    const o = await createOrderByAdmin(store, { customerId: c.id, shopId: c.shops[0].id, items: readItems(30, 0), desiredDate: null, adminNote: "電話", mode: "confirm" });
     expect(["入金待ち", "要確認"]).toContain(o.status);
-    expect(o.subtotal).toBe(12 * 1980);
+    expect(o.subtotal).toBe(30 * 1980);
     expect(o.parser).toBe("manual");
   });
   it("販売受付オフ・数量なし・LINE未連携でのLINE承認はエラー", async () => {

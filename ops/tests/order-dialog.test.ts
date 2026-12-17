@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, vi, afterEach } from "vitest";
-import { handleText, handlePostback, markPaid } from "@/lib/orders";
+import { handleText, handlePostback, markPaid, sendShippingQuote } from "@/lib/orders";
 import { MemoryStore } from "@/lib/store/memory";
 import { seedData } from "@/lib/store/seed";
 import { extractRegex, OFF_TOPIC_MESSAGE, DRAFT_TTL_MS } from "@/lib/order-dialog";
@@ -138,9 +138,9 @@ describe("LINE注文の対話", () => {
     expect(await lastText(store)).toContain("あと本数");
   });
 
-  it("確定すると既存の請求の流れにつながり下書きは消える", async () => {
+  it("確定すると既存の請求の流れにつながり下書きは消える（30本以上）", async () => {
     const store = fresh();
-    const o = (await say(store, "720を6本、来週金曜")) as Order;
+    const o = (await say(store, "720を5ケース、来週金曜")) as Order;
     await handlePostback(store, U, `action=approve&order=${o.id}`, null, opt);
     expect((await store.getOrder(o.id))?.status).toBe("入金待ち");
     expect(await store.getOrderDraft("c1")).toBeNull();
@@ -160,7 +160,7 @@ describe("LINE注文の対話", () => {
 describe("支払条件（初回前払い・2回目以降後払い）", () => {
   it("初回は前払い案内（振込先・期限）、入金確認で後払い可になる", async () => {
     const store = fresh();
-    const o = (await say(store, "720を6本、来週金曜")) as Order;
+    const o = (await say(store, "720を30本、来週金曜")) as Order;
     await handlePostback(store, U, `action=approve&order=${o.id}`, null, opt);
     const msg = await lastText(store);
     expect(msg).toContain("お振込期限");
@@ -174,7 +174,7 @@ describe("支払条件（初回前払い・2回目以降後払い）", () => {
     const store = fresh();
     const c = (await store.getCustomer("c1"))!;
     await store.saveCustomer({ ...c, postpayEnabled: true });
-    const o = (await say(store, "720を6本、来週金曜")) as Order;
+    const o = (await say(store, "720を30本、来週金曜")) as Order;
     expect(JSON.stringify((await store.listOutbox())[0].flex)).toContain("後払い（月末締め・翌月末払い）");
     await handlePostback(store, U, `action=approve&order=${o.id}`, null, opt);
     const msg = await lastText(store);
@@ -183,7 +183,7 @@ describe("支払条件（初回前払い・2回目以降後払い）", () => {
     const after = (await store.getOrder(o.id))!;
     expect(after.status).toBe("出荷待ち");
     expect(after.postpay).toBe(true);
-    expect(after.stockReserved).toBe(true);
+    expect(await store.getInstructionByOrder(o.id)).not.toBeNull(); // 30本＝酒造直送
     expect(after.paymentDeadline!.slice(8)).toMatch(/2[89]|3[01]/); // 翌月末
   });
 
@@ -191,9 +191,72 @@ describe("支払条件（初回前払い・2回目以降後払い）", () => {
     const store = fresh();
     const c = (await store.getCustomer("c4"))!;
     await store.saveCustomer({ ...c, postpayEnabled: true });
-    const o = (await say(store, "720を12本、来週金曜", "U-sample-c4")) as Order;
+    const o = (await say(store, "720を30本、来週金曜", "U-sample-c4")) as Order;
     expect(o.route).toBe("KURA");
     await handlePostback(store, "U-sample-c4", `action=approve&order=${o.id}`, null, opt);
     expect((await store.getInstructionByOrder(o.id))?.status).toBe("未発送");
+  });
+});
+
+describe("送料（30本以上無料・30本未満は実費見積り）", () => {
+  it("30本未満は注文書で送料お見積り中、確定で送料見積り待ち＋管理者アラート、出荷・振込案内に進まない", async () => {
+    const store = fresh();
+    const o = (await say(store, "720を12本、来週金曜")) as Order;
+    expect(o.shippingFee).toBe(0);
+    const flex = JSON.stringify((await store.listOutbox())[0].flex);
+    expect(flex).toContain("お見積り中");
+    expect(flex).toContain("送料別");
+    await handlePostback(store, U, `action=approve&order=${o.id}`, null, opt);
+    const msg = await lastText(store);
+    expect(msg).toContain("送料は別途お見積りしてご連絡します（お見積りの金額を確認いただいてから確定）");
+    expect(msg).not.toContain("お振込先");
+    const held = (await store.getOrder(o.id))!;
+    expect(held.status).toBe("送料見積り待ち");
+    expect(held.payRef).toBe("");
+    expect(held.stockReserved).toBe(false);
+    const admin = (await store.listOutbox()).find((m) => m.kind === "admin")!;
+    expect(admin.text).toContain("送料見積りが必要な注文があります");
+    expect(admin.text).toContain("12本");
+    expect(admin.text).toContain("大阪府大阪市北区梅田");
+    await expect(handlePostback(store, U, `action=accept_quote&order=${o.id}`, null, opt)).resolves.toBeUndefined();
+    expect((await store.getOrder(o.id))!.status).toBe("送料見積り待ち"); // 見積り前の承諾は無効
+  });
+
+  it("送料を入力して送る → お店が承諾 → 前払いの店は振込案内（送料込み）", async () => {
+    const store = fresh();
+    const o = (await say(store, "720を12本、来週金曜")) as Order;
+    await handlePostback(store, U, `action=approve&order=${o.id}`, null, opt);
+    const q = await sendShippingQuote(store, o.id, 1500);
+    expect(q.shippingFee).toBe(1500);
+    const sent = (await store.listOutbox())[0];
+    expect(sent.kind).toBe("push");
+    expect(sent.text).toContain("送料のお見積り");
+    expect(JSON.stringify(sent.flex)).toContain("action=accept_quote");
+    await handlePostback(store, U, `action=accept_quote&order=${o.id}`, null, opt);
+    const after = (await store.getOrder(o.id))!;
+    expect(after.status).toBe("入金待ち");
+    expect(after.total).toBe(Math.floor((23760 - 2376 + 1500) * 1.1));
+    expect(await lastText(store)).toContain("お振込期限");
+  });
+
+  it("後払いの店は承諾で出荷待ち", async () => {
+    const store = fresh();
+    const c = (await store.getCustomer("c1"))!;
+    await store.saveCustomer({ ...c, postpayEnabled: true });
+    const o = (await say(store, "720を6本、来週金曜")) as Order;
+    await handlePostback(store, U, `action=approve&order=${o.id}`, null, opt);
+    expect((await store.getOrder(o.id))!.status).toBe("送料見積り待ち");
+    await sendShippingQuote(store, o.id, 1000);
+    await handlePostback(store, U, `action=accept_quote&order=${o.id}`, null, opt);
+    expect((await store.getOrder(o.id))!.status).toBe("出荷待ち");
+    expect(await lastText(store)).toContain("月末締め・翌月末払い");
+  });
+
+  it("送料見積り待ちはお店がキャンセルできる", async () => {
+    const store = fresh();
+    const o = (await say(store, "720を6本、来週金曜")) as Order;
+    await handlePostback(store, U, `action=approve&order=${o.id}`, null, opt);
+    await handlePostback(store, U, `action=cancel&order=${o.id}`, null, opt);
+    expect((await store.getOrder(o.id))!.status).toBe("キャンセル");
   });
 });

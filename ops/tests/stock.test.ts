@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { stockLevels, fitsInStock } from "@/lib/stock";
-import { confirmOutcome, handleText, handlePostback } from "@/lib/orders";
+import { confirmOutcome, handleText, handlePostback, sendShippingQuote } from "@/lib/orders";
 import { MemoryStore } from "@/lib/store/memory";
 import { seedData } from "@/lib/store/seed";
 import type { Order, StockReceipt } from "@/lib/types";
@@ -29,6 +29,10 @@ describe("在庫引当", () => {
     expect(o.status).toBe("承認待ち");
     expect(o.route).toBe("TT");
     await handlePostback(store, "U-sample-c1", `action=approve&order=${o.id}`, null, { bypassSalesGate: true });
+    // 30本未満は送料見積り待ち → 管理者が送料を入力 → お店が承諾
+    expect((await store.getOrder(o.id))?.status).toBe("送料見積り待ち");
+    await sendShippingQuote(store, o.id, 1000);
+    await handlePostback(store, "U-sample-c1", `action=accept_quote&order=${o.id}`, null, { bypassSalesGate: true });
     const after = await store.getOrder(o.id);
     expect(after?.status).toBe("入金待ち");
     expect(after?.stockReserved).toBe(true);

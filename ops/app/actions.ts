@@ -281,6 +281,13 @@ export async function extendDeadlineAction(f: FormData) {
   const id = str(f, "id");
   return run(`/admin/orders/${id}?done=%E6%8C%AF%E8%BE%BC%E6%9C%9F%E9%99%90%E3%82%92%E5%BB%B6%E9%95%B7%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F`, () => pay.extendDeadline(getStore(), id, str(f, "deadline")));
 }
+export async function sendShippingQuoteAction(f: FormData) {
+  await requireRole("admin");
+  const id = str(f, "id");
+  return run(`/admin/orders/${id}?done=` + encodeURIComponent("送料をお店にLINEで送りました（お店の承諾待ち）"), async () => {
+    await svc.sendShippingQuote(getStore(), id, num(f, "fee"));
+  });
+}
 export async function uploadCsvAction(f: FormData) {
   await requireRole("admin");
   const file = f.get("file");

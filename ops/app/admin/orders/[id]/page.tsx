@@ -11,7 +11,7 @@ import { stockLevels } from "@/lib/stock";
 import { StatusBadge, RouteBadge, Sample, ErrorBox } from "../../../ui";
 import {
   changeStatusAction, overrideRouteAction, splitOrderAction, updateOrderAction, markShippedAction,
-  markPaidAction, extendDeadlineAction,
+  markPaidAction, extendDeadlineAction, sendShippingQuoteAction,
 } from "../../../actions";
 
 export default async function OrderDetail({ params, searchParams }: {
@@ -61,7 +61,7 @@ export default async function OrderDetail({ params, searchParams }: {
               })}
               <tr><td colSpan={3}>小計（税抜）</td><td className="num">{yen(o.subtotal)}</td></tr>
               <tr><td colSpan={3}>割引</td><td className="num">{o.discount ? "−" + yen(o.discount) : "—"}</td></tr>
-              <tr><td colSpan={3}>送料（税抜）</td><td className="num">{o.shippingFee ? yen(o.shippingFee) : "無料"}</td></tr>
+              <tr><td colSpan={3}>送料（税抜）</td><td className="num">{o.status === "送料見積り待ち" && (o.shippingQuote ?? null) === null ? "見積り中" : o.shippingFee ? yen(o.shippingFee) : "無料"}</td></tr>
               <tr><td colSpan={3}>消費税（10%対象 {yen(o.subtotal - o.discount + o.shippingFee)}）</td><td className="num">{yen(o.tax)}</td></tr>
               <tr><td colSpan={3}><b>合計（税込）</b></td><td className="num"><b>{yen(o.total)}</b></td></tr>
             </tbody>
@@ -71,8 +71,21 @@ export default async function OrderDetail({ params, searchParams }: {
             原文: 「{o.sourceText}」（解析: {o.parser}）
           </p>
         </div>
+        {o.status === "送料見積り待ち" && (
+          <div className="card">
+            <h2 style={{ marginTop: 0 }}>送料の見積り（1配送30本未満）</h2>
+            <p className="small">{(o.shippingQuote ?? null) === null
+              ? "お店は注文を確定済みです。実費の送料（税抜）を入力して送ると、お店に送料込みの合計がLINEで届き、お店が「承諾」すると確定します（前払いの店は振込案内へ、後払いの店は出荷待ちへ）。"
+              : `見積り ${yen(o.shippingQuote!)}（税抜）を送信済み・お店の承諾待ちです。金額を直して送り直すこともできます。`}</p>
+            <ActionForm action={sendShippingQuoteAction} className="inline" confirm="入力した送料でお店にLINEを送ります。よろしいですか？">
+              <input type="hidden" name="id" value={o.id} />
+              <input type="number" name="fee" min={0} step={1} required placeholder="送料（税抜・円）" defaultValue={o.shippingQuote ?? ""} />
+              <button>送料を入力して送る</button>
+            </ActionForm>
+          </div>
+        )}
         <div className="card">
-          <h2 style={{ marginTop: 0 }}>お支払い（前払い・振込）</h2>
+          <h2 style={{ marginTop: 0 }}>お支払い（{o.postpay ? "後払い・月末締め翌月末払い" : "前払い・振込"}）</h2>
           <table><tbody>
             <tr><td>請求額</td><td className="num"><b>{yen(o.total)}</b></td></tr>
             <tr><td>照合番号</td><td className="num">{o.payRef || "—"}</td></tr>

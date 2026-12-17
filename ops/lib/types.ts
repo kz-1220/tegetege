@@ -5,9 +5,9 @@ export const PRODUCTS: Record<ProductCode, string> = {
 };
 
 export type OrderStatus =
-  | "下書き" | "承認待ち" | "要確認" | "入金待ち" | "期限切れ" | "入金確認済" | "出荷待ち" | "発送済み" | "納品済み" | "キャンセル";
+  | "下書き" | "承認待ち" | "要確認" | "入金待ち" | "期限切れ" | "入金確認済" | "出荷待ち" | "発送済み" | "納品済み" | "キャンセル" | "送料見積り待ち";
 export const ORDER_STATUSES: OrderStatus[] = [
-  "下書き", "承認待ち", "要確認", "入金待ち", "期限切れ", "入金確認済", "出荷待ち", "発送済み", "納品済み", "キャンセル",
+  "下書き", "承認待ち", "送料見積り待ち", "要確認", "入金待ち", "期限切れ", "入金確認済", "出荷待ち", "発送済み", "納品済み", "キャンセル",
 ];
 /** 入金確認後（出荷を解放してよい）ステータス */
 export const PAID_STATUSES: OrderStatus[] = ["入金確認済", "出荷待ち", "発送済み", "納品済み"];
@@ -89,6 +89,8 @@ export interface Order {
   shopId: string | null;
   /** 登録店舗以外の届け先（LINEでお客様が指定）。あれば店舗住所より優先 */
   shipToAddress?: string | null;
+  /** 送料の見積り額（税抜）。1配送30本未満で管理者が入力。null は未見積り */
+  shippingQuote?: number | null;
   /** 後払い（月末締め・翌月末払い）の注文 */
   postpay?: boolean;
   items: OrderItem[];

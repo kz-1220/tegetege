@@ -1,15 +1,16 @@
 import { describe, it, expect } from "vitest";
-import { computePricing } from "@/lib/pricing";
+import { computePricing, needsShippingQuote } from "@/lib/pricing";
 import { paymentSchedule } from "@/lib/routing";
 import { DEFAULT_SETTINGS as S } from "@/lib/settings";
 
 describe("価格・割引・送料・消費税", () => {
-  it("6本: 割引なし・送料あり", () => {
-    const p = computePricing([{ product: "720", quantity: 6 }], "TT", S);
+  it("6本: 割引なし・送料は見積り前は0（商品代金のみ）、見積り後は見積り額", () => {
+    expect(computePricing([{ product: "720", quantity: 6 }], "TT", S)).toMatchObject({ shippingFee: 0, taxable: 11880, total: 13068 });
+    const p = computePricing([{ product: "720", quantity: 6 }], "TT", S, 1000);
     expect(p).toMatchObject({ subtotal: 11880, discount: 0, shippingFee: 1000, taxable: 12880, tax: 1288, total: 14168 });
   });
   it("12本（2ケース）以上で10%引き、税は請求書ごとに切り捨て", () => {
-    const p = computePricing([{ product: "720", quantity: 12 }], "TT", S);
+    const p = computePricing([{ product: "720", quantity: 12 }], "TT", S, 1000);
     expect(p).toMatchObject({ subtotal: 23760, discount: 2376, shippingFee: 1000, taxable: 22384, tax: 2238, total: 24622 });
   });
   it("11本は割引なし", () => {
@@ -18,7 +19,11 @@ describe("価格・割引・送料・消費税", () => {
   it("30本（5ケース）以上で送料無料", () => {
     const p = computePricing([{ product: "720", quantity: 30 }], "KURA", S);
     expect(p).toMatchObject({ subtotal: 59400, discount: 5940, shippingFee: 0, tax: 5346, total: 58806 });
-    expect(computePricing([{ product: "720", quantity: 29 }], "KURA", S).shippingFee).toBe(5 * S.kuraShippingFeePerCase);
+    expect(computePricing([{ product: "720", quantity: 30 }], "KURA", S, 5000).shippingFee).toBe(0); // 30本以上は見積り額があっても無料
+    expect(computePricing([{ product: "720", quantity: 29 }], "KURA", S).shippingFee).toBe(0); // 未見積り
+    expect(computePricing([{ product: "720", quantity: 29 }], "KURA", S, 3500).shippingFee).toBe(3500);
+    expect(needsShippingQuote([{ product: "720", quantity: 29 }], S)).toBe(true);
+    expect(needsShippingQuote([{ product: "720", quantity: 30 }], S)).toBe(false);
   });
   it("1,800mlはケース換算で数える（720ml 6本 + 1,800ml 6本 = 2ケース → 割引）", () => {
     const p = computePricing([{ product: "720", quantity: 6 }, { product: "1800", quantity: 6 }], "TT", S);
@@ -27,7 +32,7 @@ describe("価格・割引・送料・消費税", () => {
   });
   it("消費税の端数は切り捨て（1回だけ）", () => {
     const s = { ...S, priceByProduct: { "720": 1999, "1800": 3960 } };
-    const p = computePricing([{ product: "720", quantity: 1 }], "TT", s);
+    const p = computePricing([{ product: "720", quantity: 1 }], "TT", s, 1000);
     expect(p.taxable).toBe(2999);
     expect(p.tax).toBe(299);
     expect(p.total).toBe(3298);

@@ -120,3 +120,4 @@ label.check { display: flex; gap: 8px; align-items: flex-start; color: var(--ink
 label.check input { margin-top: 3px; }
 @media print { .no-print { display: none !important; } .shell { display: block; } .side { display: none; } }
 label.check input, .ship label.check input { width: auto; flex: none; }
+.b-送料見積り待ち { background: #fadad5; color: var(--red); }

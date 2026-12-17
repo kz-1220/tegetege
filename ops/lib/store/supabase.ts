@@ -45,7 +45,7 @@ const fromCustomer = (c: Customer): Row => ({
   stripe_customer_id: c.stripeCustomerId, note: c.note,
 });
 const toOrder = (r: Row): Order => ({
-  kind: r.kind ?? "通常", shopId: r.shop_id, shipToAddress: r.ship_to_address ?? null, postpay: r.postpay ?? false,
+  kind: r.kind ?? "通常", shopId: r.shop_id, shipToAddress: r.ship_to_address ?? null, postpay: r.postpay ?? false, shippingQuote: r.shipping_quote ?? null,
   id: r.id, orderNo: r.order_no, customerId: r.customer_id, items: r.items, desiredDate: r.desired_date,
   estimatedDate: r.estimated_date, route: r.route, routeOverridden: r.route_overridden, status: r.status,
   stockReserved: r.stock_reserved, subtotal: r.subtotal, discount: r.discount, shippingFee: r.shipping_fee, tax: r.tax,
@@ -55,7 +55,7 @@ const toOrder = (r: Row): Order => ({
   adminNote: r.admin_note, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 const fromOrder = (o: Order): Row => ({
-  kind: o.kind, shop_id: o.shopId, ship_to_address: o.shipToAddress ?? null, postpay: o.postpay ?? false,
+  kind: o.kind, shop_id: o.shopId, ship_to_address: o.shipToAddress ?? null, postpay: o.postpay ?? false, shipping_quote: o.shippingQuote ?? null,
   id: o.id, order_no: o.orderNo, customer_id: o.customerId, items: o.items, desired_date: o.desiredDate,
   estimated_date: o.estimatedDate, route: o.route, route_overridden: o.routeOverridden, status: o.status,
   stock_reserved: o.stockReserved, subtotal: o.subtotal, discount: o.discount, shipping_fee: o.shippingFee, tax: o.tax,
