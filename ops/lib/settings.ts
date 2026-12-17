@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS: Settings = {
   takeBackMonths: 12,
   takeBackWarnDays: 60,
   forecastPublishedAt: null,
-  discountMinCases: 2,
+  discountMinCases: 5, // 1配送30本（5ケース）以上で10%引き（当面の運用）
   discountRate: 0.1,
   ttShippingFee: 1000,
   kuraShippingFeePerCase: 1200,

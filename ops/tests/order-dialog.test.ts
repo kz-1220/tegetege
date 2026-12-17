@@ -235,7 +235,7 @@ describe("送料（30本以上無料・30本未満は実費見積り）", () => 
     await handlePostback(store, U, `action=accept_quote&order=${o.id}`, null, opt);
     const after = (await store.getOrder(o.id))!;
     expect(after.status).toBe("入金待ち");
-    expect(after.total).toBe(Math.floor((23760 - 2376 + 1500) * 1.1));
+    expect(after.total).toBe(Math.floor((23760 + 1500) * 1.1)); // 12本は割引なし（割引は30本以上）
     expect(await lastText(store)).toContain("お振込期限");
   });
 
