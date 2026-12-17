@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
-  BankTransaction, Batch, Customer, Shop, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting } from "../types";
+  BankTransaction, Batch, Customer, Shop, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting, OrderDraft } from "../types";
 import { DEFAULT_SETTINGS } from "../settings";
 import type { Store } from "./types";
 
@@ -32,7 +32,7 @@ const toCustomer = (r: Row): Customer => ({
   termsAgreedAt: r.terms_agreed_at, tastingEnabled: r.tasting_enabled ?? true, tastingOrderId: r.tasting_order_id,
   id: r.id, lineUserId: r.line_user_id, storeName: r.store_name, contactName: r.contact_name, phone: r.phone,
   postalCode: r.postal_code, address: r.address, isBusiness: r.is_business, isAdultConfirmed: r.is_adult_confirmed,
-  approved: r.approved, usualItems: r.usual_items ?? [], kanaName: r.kana_name ?? "", virtualAccount: r.virtual_account,
+  approved: r.approved, postpayEnabled: r.postpay_enabled ?? false, usualItems: r.usual_items ?? [], kanaName: r.kana_name ?? "", virtualAccount: r.virtual_account,
   stripeCustomerId: r.stripe_customer_id, note: r.note, createdAt: r.created_at,
 });
 const fromCustomer = (c: Customer): Row => ({
@@ -41,11 +41,11 @@ const fromCustomer = (c: Customer): Row => ({
   tasting_enabled: c.tastingEnabled, tasting_order_id: c.tastingOrderId,
   id: c.id, line_user_id: c.lineUserId, store_name: c.storeName, contact_name: c.contactName, phone: c.phone,
   postal_code: c.postalCode, address: c.address, is_business: c.isBusiness, is_adult_confirmed: c.isAdultConfirmed,
-  approved: c.approved, usual_items: c.usualItems, kana_name: c.kanaName, virtual_account: c.virtualAccount,
+  approved: c.approved, postpay_enabled: c.postpayEnabled ?? false, usual_items: c.usualItems, kana_name: c.kanaName, virtual_account: c.virtualAccount,
   stripe_customer_id: c.stripeCustomerId, note: c.note,
 });
 const toOrder = (r: Row): Order => ({
-  kind: r.kind ?? "通常", shopId: r.shop_id,
+  kind: r.kind ?? "通常", shopId: r.shop_id, shipToAddress: r.ship_to_address ?? null, postpay: r.postpay ?? false,
   id: r.id, orderNo: r.order_no, customerId: r.customer_id, items: r.items, desiredDate: r.desired_date,
   estimatedDate: r.estimated_date, route: r.route, routeOverridden: r.route_overridden, status: r.status,
   stockReserved: r.stock_reserved, subtotal: r.subtotal, discount: r.discount, shippingFee: r.shipping_fee, tax: r.tax,
@@ -55,7 +55,7 @@ const toOrder = (r: Row): Order => ({
   adminNote: r.admin_note, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 const fromOrder = (o: Order): Row => ({
-  kind: o.kind, shop_id: o.shopId,
+  kind: o.kind, shop_id: o.shopId, ship_to_address: o.shipToAddress ?? null, postpay: o.postpay ?? false,
   id: o.id, order_no: o.orderNo, customer_id: o.customerId, items: o.items, desired_date: o.desiredDate,
   estimated_date: o.estimatedDate, route: o.route, route_overridden: o.routeOverridden, status: o.status,
   stock_reserved: o.stockReserved, subtotal: o.subtotal, discount: o.discount, shipping_fee: o.shippingFee, tax: o.tax,
@@ -200,6 +200,16 @@ export class SupabaseStore implements Store {
       source: t.source, ship_date: t.shipDate, tracking_no: t.trackingNo, arrival_date: t.arrivalDate, customer_messaged_at: t.customerMessagedAt,
       followup_sent_at: t.followupSentAt, admin_note: t.adminNote, created_at: t.createdAt, updated_at: t.updatedAt,
     }));
+  }
+  async getOrderDraft(customerId: string) {
+    const r = check(await this.db.from("order_drafts").select("*").eq("customer_id", customerId).maybeSingle()) as Row | null;
+    return r ? ({ ...(r.data as OrderDraft), customerId: r.customer_id, updatedAt: r.updated_at }) : null;
+  }
+  async saveOrderDraft(d: OrderDraft) {
+    check(await this.db.from("order_drafts").upsert({ customer_id: d.customerId, data: d, updated_at: d.updatedAt }));
+  }
+  async deleteOrderDraft(customerId: string) {
+    check(await this.db.from("order_drafts").delete().eq("customer_id", customerId));
   }
   async addOutbox(m: OutboxMessage) {
     check(await this.db.from("message_log").insert({ to_user: m.to, kind: m.kind, text: m.text, flex: m.flex ?? null }));

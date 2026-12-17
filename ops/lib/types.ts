@@ -68,6 +68,8 @@ export interface Customer {
   isAdultConfirmed: boolean;
   approved: boolean;
   usualItems: OrderItem[];
+  /** 後払い可（月末締め・翌月末払い）。初回の前払い注文の入金確認で自動オン、管理画面で手動切替 */
+  postpayEnabled?: boolean;
   /** 振込依頼人名の照合用（カタカナ、例: タナカショクドウ） */
   kanaName: string;
   /** 顧客ごとのバーチャル口座番号（GMOあおぞら / Stripe） */
@@ -85,6 +87,10 @@ export interface Order {
   kind: OrderKind;
   customerId: string;
   shopId: string | null;
+  /** 登録店舗以外の届け先（LINEでお客様が指定）。あれば店舗住所より優先 */
+  shipToAddress?: string | null;
+  /** 後払い（月末締め・翌月末払い）の注文 */
+  postpay?: boolean;
   items: OrderItem[];
   desiredDate: string | null; // YYYY-MM-DD
   estimatedDate: string | null;
@@ -260,5 +266,21 @@ export interface Tasting {
   adminNote: string;
   sample?: boolean;
   createdAt: string;
+  updatedAt: string;
+}
+
+/** LINEの対話で集めている注文の下書き（店＝取引先ごとに1件。24時間で破棄） */
+export interface OrderDraft {
+  customerId: string;
+  /** 720mlの本数 */
+  bottles: number | null;
+  shopId: string | null;
+  /** 登録店舗以外の届け先住所 */
+  address: string | null;
+  desiredDate: string | null;
+  /** 確認中（承認待ち）の注文。修正時はこの注文を取り消して下書きに戻る */
+  orderId: string | null;
+  sourceTexts: string[];
+  parser: "claude" | "regex";
   updatedAt: string;
 }

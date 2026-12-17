@@ -1,4 +1,3 @@
-import Anthropic from "@anthropic-ai/sdk";
 import type { OrderItem, ParsedOrder, ProductCode, Settings } from "./types";
 import { addDays, weekday } from "./dates";
 
@@ -90,70 +89,4 @@ function merge(items: OrderItem[]): OrderItem[] {
   const map = new Map<ProductCode, number>();
   for (const i of items) map.set(i.product, (map.get(i.product) ?? 0) + i.quantity);
   return [...map].map(([product, quantity]) => ({ product, quantity }));
-}
-
-const TOOL: Anthropic.Tool = {
-  name: "record_order",
-  description: "飲食店からのLINEメッセージを注文データとして記録する",
-  input_schema: {
-    type: "object",
-    properties: {
-      items: {
-        type: "array",
-        description: "注文明細。数量は本数（ケース指定は1ケースの本数を掛けて本数に換算）",
-        items: {
-          type: "object",
-          properties: {
-            product: { type: "string", enum: ["720", "1800"], description: "720=TEGETEGE 720ml, 1800=TEGETEGE 1,800ml（一升瓶）" },
-            quantity: { type: "integer", minimum: 1 },
-          },
-          required: ["product", "quantity"],
-        },
-      },
-      desired_date: { type: ["string", "null"], description: "希望納品日 YYYY-MM-DD。指定なしは null" },
-      usual: { type: "boolean", description: "「いつもの」「前回と同じ」など定番注文の指定" },
-      generic_cases: { type: ["integer", "null"], description: "usual のとき商品指定なしで数量だけあるケース数" },
-      is_order: { type: "boolean", description: "注文の意図があるか" },
-    },
-    required: ["items", "desired_date", "usual", "generic_cases", "is_order"],
-  },
-};
-
-/** Claude API で解析。キーがない・失敗した場合は正規表現にフォールバック */
-export async function parseOrder(
-  text: string, today: string, s: Settings,
-): Promise<ParsedOrder & { parser: "claude" | "regex" }> {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) return { ...parseOrderRegex(text, today, s), parser: "regex" };
-  try {
-    const client = new Anthropic({ apiKey: key });
-    const res = await client.messages.create({
-      model: CLAUDE_MODEL,
-      max_tokens: 1024,
-      tools: [TOOL],
-      tool_choice: { type: "tool", name: TOOL.name },
-      system:
-        `あなたは焼酎TEGETEGEの受注担当です。今日は${today}（${WD[weekday(today)]}曜）です。` +
-        `1ケースは720mlが${s.bottlesPerCase["720"]}本、1,800mlが${s.bottlesPerCase["1800"]}本。` +
-        `商品指定のない本数・ケースは720mlとみなす（「いつもの」の場合は generic_cases に入れる）。週は月曜始まり。`,
-      messages: [{ role: "user", content: text }],
-    });
-    const block = res.content.find((b) => b.type === "tool_use");
-    if (!block || block.type !== "tool_use") throw new Error("no tool_use");
-    const inp = block.input as {
-      items: OrderItem[]; desired_date: string | null; usual: boolean; generic_cases: number | null; is_order: boolean;
-    };
-    const items = merge((inp.items ?? []).filter((i) => (i.product === "720" || i.product === "1800") && i.quantity > 0));
-    return {
-      items,
-      desiredDate: /^\d{4}-\d{2}-\d{2}$/.test(inp.desired_date ?? "") ? inp.desired_date : null,
-      usual: !!inp.usual,
-      genericCases: inp.generic_cases ?? null,
-      confident: inp.is_order && (items.length > 0 || !!inp.usual),
-      parser: "claude",
-    };
-  } catch (e) {
-    console.error("Claude parse failed, fallback to regex", e);
-    return { ...parseOrderRegex(text, today, s), parser: "regex" };
-  }
 }

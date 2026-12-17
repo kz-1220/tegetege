@@ -25,7 +25,7 @@ describe("在庫引当", () => {
   it("LINE注文→承認で在庫が引き当てられ、請求（振込先・期限）が返信される", async () => {
     const store = new MemoryStore(seedData("2026-12-08"));
     const before = stockLevels(await store.listReceipts(), await store.listOrders())["720"].available;
-    const o = (await handleText(store, "U-sample-c1", "720を6本", null, { bypassSalesGate: true })) as Order;
+    const o = (await handleText(store, "U-sample-c1", "720を6本、来週金曜着で", null, { bypassSalesGate: true })) as Order;
     expect(o.status).toBe("承認待ち");
     expect(o.route).toBe("TT");
     await handlePostback(store, "U-sample-c1", `action=approve&order=${o.id}`, null, { bypassSalesGate: true });

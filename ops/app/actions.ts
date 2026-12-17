@@ -341,6 +341,13 @@ export async function toggleTastingAction(f: FormData) {
     if (c) await getStore().saveCustomer({ ...c, tastingEnabled: !c.tastingEnabled });
   });
 }
+export async function togglePostpayAction(f: FormData) {
+  await requireRole("admin");
+  return run("/admin/customers?done=" + encodeURIComponent("支払条件を変更しました"), async () => {
+    const c = await getStore().getCustomer(str(f, "id"));
+    if (c) await getStore().saveCustomer({ ...c, postpayEnabled: !c.postpayEnabled });
+  });
+}
 export async function toggleListedAction(f: FormData) {
   await requireRole("admin");
   return run("/admin/customers?done=%E5%85%AC%E5%BC%8F%E3%82%B5%E3%82%A4%E3%83%88%E3%81%B8%E3%81%AE%E6%8E%B2%E8%BC%89%E3%82%92%E5%88%87%E3%82%8A%E6%9B%BF%E3%81%88%E3%81%BE%E3%81%97%E3%81%9F", async () => {

@@ -1,4 +1,4 @@
-import type { Customer, Order, OrderItem, OrderStatus, ProductCode, Route, Settings, ShippingInstruction } from "./types";
+import type { Customer, Order, OrderDraft, OrderItem, OrderStatus, ProductCode, Route, Settings, ShippingInstruction } from "./types";
 import { ROUTE_LABEL, EQ720 } from "./types";
 import type { Store } from "./store/types";
 import { decideRoute, estimateDate, paymentSchedule } from "./routing";
@@ -7,7 +7,7 @@ import { fitsInStock, stockLevels, type StockLevel } from "./stock";
 import { computePricing, yen } from "./pricing";
 import { assertTransition } from "./status";
 import { formatJa, todayJST } from "./dates";
-import { parseOrder } from "./parser";
+import { OFF_TOPIC_MESSAGE, applyExtraction, askText, classifyAndExtract, draftSummary, isExpired, missingSlots, newDraft } from "./order-dialog";
 import { orderFlex, registrationLinkFlex, shopSelectFlex, tastingLinkFlex } from "./flex";
 import { deliveryShops, findShopInText, fullAddress, shipToLabel, shipToShop } from "./shops";
 import { sendMail } from "./mail";
@@ -58,6 +58,7 @@ async function ensureInstruction(store: Store, o: Order, c: Customer) {
     id: existing?.id ?? crypto.randomUUID(), orderId: o.id, deliveryNoteRef: o.orderNo,
     ...(() => {
       const shop = shipToShop(c, o);
+      if (o.shipToAddress) return { shipToName: shipToLabel(c, shop), shipToAddress: o.shipToAddress, shipToPhone: shop?.phone || c.phone };
       return shop
         ? { shipToName: shipToLabel(c, shop), shipToAddress: `〒${shop.postalCode} ${fullAddress(shop)}`, shipToPhone: shop.phone || c.phone }
         : { shipToName: c.storeName, shipToAddress: `〒${c.postalCode} ${c.address}`, shipToPhone: c.phone };
@@ -146,39 +147,105 @@ export async function handleText(store: Store, lineUserId: string, body: string,
     return reply(store, lineUserId, replyToken, [text("お取引登録の確認中です。承認が完了しましたらこちらでお知らせします。")]);
   if (!s.salesEnabled && !opt.bypassSalesGate) return reply(store, lineUserId, replyToken, [text(LICENSE_MESSAGE)]);
 
+  return orderDialog(store, customer, s, trimmed, replyToken);
+}
+
+/** 進行中の下書き（期限切れは破棄） */
+async function activeDraft(store: Store, customerId: string): Promise<OrderDraft | null> {
+  const d = await store.getOrderDraft(customerId);
+  if (d && isExpired(d)) { await store.deleteOrderDraft(customerId); return null; }
+  return d;
+}
+
+/** 下書き中に別の話題が来たときの「続き」案内 */
+function continueHint(d: OrderDraft, c: Customer): string {
+  if (d.orderId) return "ご注文の続きは、お送りした注文書の「確定」「修正」「キャンセル」からお選びください。";
+  const m = missingSlots(d);
+  return m.length ? askText(m, c).replace(/^あと/, "ご注文の続きは") : "";
+}
+
+/** 確認中の注文を取り消す（内容変更・キャンセル時） */
+async function dropPendingOrder(store: Store, d: OrderDraft, note: string) {
+  if (!d.orderId) return;
+  const o = await store.getOrder(d.orderId);
+  if (o && (o.status === "承認待ち" || o.status === "下書き")) await store.saveOrder({ ...o, status: "キャンセル", adminNote: note, updatedAt: now() });
+}
+
+/**
+ * 自然言語の注文を対話で受け付ける。
+ * まず分類（注文／状況確認／取引登録／試飲／その他）し、注文なら足りない項目だけを聞き、
+ * そろったら注文書（確定・修正・キャンセル）を出す。「その他」には固定文だけを返す。
+ */
+async function orderDialog(store: Store, customer: Customer, s: Settings, body: string, replyToken: string | null) {
+  const lineUserId = customer.lineUserId ?? "";
   const today = todayJST();
-  const parsed = await parseOrder(trimmed, today, s);
-  let items = parsed.items;
-  if (parsed.usual && customer.usualItems.length) {
-    if (parsed.genericCases) {
-      const p = customer.usualItems[0].product;
-      items = [{ product: p, quantity: parsed.genericCases * s.bottlesPerCase[p] }];
-    } else if (!items.length) items = customer.usualItems;
+  let draft = await activeDraft(store, customer.id);
+  const ex = await classifyAndExtract(body, today, s, customer, !!draft);
+
+  if (ex.intent === "other") {
+    const hint = draft ? continueHint(draft, customer) : "";
+    return reply(store, lineUserId, replyToken, [text(OFF_TOPIC_MESSAGE + (hint ? "\n\n" + hint : ""))]);
   }
-  if (!items.length) {
-    return reply(store, lineUserId, replyToken, [text(
-      "ご注文内容を読み取れませんでした。お手数ですが、例のように送ってください。\n例:「720を6本、来週金曜までに」「1800を2ケース」\n" + AGE_NOTICE)]);
+  if (ex.intent === "order_status") {
+    const mine = (await store.listOrders())
+      .filter((o) => o.customerId === customer.id && !["下書き", "キャンセル"].includes(o.status))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3);
+    const lines = mine.map((o) => `・${o.orderNo} ${o.items.map((i) => `${i.product}ml ${i.quantity}本`).join("・")}：${o.status}（お届け予定 ${formatJa(o.estimatedDate)}）`);
+    const hint = draft ? continueHint(draft, customer) : "";
+    return reply(store, lineUserId, replyToken, [text((lines.length ? "最近のご注文の状況です。\n" + lines.join("\n") : "現在お手続き中のご注文はありません。") + (hint ? "\n\n" + hint : ""))]);
   }
-  const shops = deliveryShops(customer);
-  const shop = shops.length <= 1 ? shops[0] ?? null : findShopInText(customer, trimmed);
-  const route = decideRoute(items, shop ? fullAddress(shop) : customer.address, s);
+  if (ex.intent === "registration") {
+    return reply(store, lineUserId, replyToken, [text(`${customer.storeName} 様のお取引登録は完了しています。登録内容（店舗・住所・請求先など）の変更はお電話（080-8302-5974、平日10時〜19時）でお願いします。`)]);
+  }
+  if (ex.intent === "tasting") {
+    if (!s.tastingEnabled) return reply(store, lineUserId, replyToken, [text("ただいま試飲のお申し込みは受け付けておりません。再開の際はこちらでお知らせします。")]);
+    return reply(store, lineUserId, replyToken, [tastingLinkFlex(tastingUrl(lineUserId))]);
+  }
+  if (ex.intent === "order_cancel") {
+    if (!draft) return reply(store, lineUserId, replyToken, [text("取り消す入力中のご注文はありません。確定済みのご注文の取り消しはお電話（080-8302-5974、平日10時〜19時）でお願いします。")]);
+    await dropPendingOrder(store, draft, "お客様がLINEでキャンセル");
+    await store.deleteOrderDraft(customer.id);
+    return reply(store, lineUserId, replyToken, [text("ご注文の入力を取り消しました。またのご注文をお待ちしております。")]);
+  }
+
+  // 注文（新規・続き・修正）
+  if (draft?.orderId) {
+    await dropPendingOrder(store, draft, "お客様がLINEで内容を変更");
+    draft = { ...draft, orderId: null };
+  }
+  const { draft: next, notes } = applyExtraction(draft ?? newDraft(customer), ex, customer, s, today, body);
+  next.parser = ex.parser;
+  const missing = missingSlots(next);
+  const onlyShop = missing.length === 1 && missing[0] === "shop" && deliveryShops(customer).length > 1;
+  if (missing.length && !onlyShop) {
+    await store.saveOrderDraft(next);
+    const summary = draftSummary(next, customer, s);
+    return reply(store, lineUserId, replyToken, [text([...notes, summary, askText(missing, customer)].filter(Boolean).join("\n\n"))]);
+  }
+  // そろった → 注文書（複数店舗で届け先が未定なら店舗選択）
+  const shop = next.shopId ? customer.shops.find((x) => x.id === next.shopId) ?? null : null;
+  const items: OrderItem[] = [{ product: "720", quantity: next.bottles! }];
+  const route = decideRoute(items, next.address ?? (shop ? fullAddress(shop) : customer.address), s);
   const base: Order = {
-    id: crypto.randomUUID(), orderNo: await store.nextOrderNo(today), kind: "通常", customerId: customer.id, shopId: shop?.id ?? null, items,
-    desiredDate: parsed.desiredDate, estimatedDate: null, route, routeOverridden: false, status: "下書き",
+    id: crypto.randomUUID(), orderNo: await store.nextOrderNo(today), kind: "通常", customerId: customer.id, shopId: shop?.id ?? null,
+    shipToAddress: next.address, items,
+    desiredDate: next.desiredDate, estimatedDate: null, route, routeOverridden: false, status: "下書き",
     stockReserved: false, subtotal: 0, discount: 0, shippingFee: 0, tax: 0, total: 0, payRef: "",
     paymentDeadline: null, paidAmount: 0, paidAt: null, reminderSentAt: null, stripePaymentIntentId: null,
-    sourceText: trimmed, parser: parsed.parser, shipDate: null, trackingNo: null, adminNote: "", createdAt: now(), updatedAt: now(),
+    sourceText: next.sourceTexts.join("\n"), parser: next.parser, shipDate: null, trackingNo: null, adminNote: "", createdAt: now(), updatedAt: now(),
   };
-  if (!shop) {
-    // 複数店舗で配送先が分からない → 店舗を選んでもらう（下書きのまま）
-    const draft = priced(base, s, today);
-    await store.saveOrder(draft);
-    await reply(store, lineUserId, replyToken, [shopSelectFlex(draft, customer)]);
-    return draft;
+  const pre = notes.length ? [text(notes.join("\n"))] : [];
+  if (onlyShop) {
+    const draftOrder = priced(base, s, today);
+    await store.saveOrder(draftOrder);
+    await store.saveOrderDraft({ ...next, orderId: draftOrder.id });
+    await reply(store, lineUserId, replyToken, [...pre, shopSelectFlex(draftOrder, customer)]);
+    return draftOrder;
   }
   const order = { ...priced(base, s, today), status: "承認待ち" as OrderStatus };
   await store.saveOrder(order);
-  await reply(store, lineUserId, replyToken, [orderFlex(order, customer, s, paymentSchedule(route, today, parsed.desiredDate, s).adjusted)]);
+  await store.saveOrderDraft({ ...next, orderId: order.id });
+  await reply(store, lineUserId, replyToken, [...pre, orderFlex(order, customer, s, paymentSchedule(route, today, next.desiredDate, s).adjusted)]);
   return order;
 }
 
@@ -202,20 +269,38 @@ export async function handlePostback(store: Store, lineUserId: string, data: str
     await store.saveOrder(next);
     return reply(store, lineUserId, replyToken, [orderFlex(next, customer, s, paymentSchedule(next.route, today, next.desiredDate, s).adjusted)]);
   }
+  if (action === "cancel" && (order.status === "承認待ち" || order.status === "下書き")) {
+    await store.saveOrder({ ...order, status: "キャンセル", adminNote: "お客様がキャンセルを選択", updatedAt: now() });
+    const d = await store.getOrderDraft(customer.id);
+    if (d && (d.orderId === order.id || !d.orderId)) await store.deleteOrderDraft(customer.id);
+    return reply(store, lineUserId, replyToken, [text(`ご注文（${order.orderNo}）を取り消しました。またのご注文をお待ちしております。`)]);
+  }
   if (order.status !== "承認待ち") return reply(store, lineUserId, replyToken, [text(`このご注文（${order.orderNo}）はすでに「${order.status}」です。`)]);
 
   if (action === "fix") {
     await store.saveOrder({ ...order, status: "キャンセル", adminNote: "お客様が修正を選択", updatedAt: now() });
-    return reply(store, lineUserId, replyToken, [text("お手数ですが、修正後のご注文内容をもう一度お送りください。\n" + AGE_NOTICE)]);
+    // 下書きは残して（なければ注文から作り直して）変更点を聞く
+    const d = (await activeDraft(store, customer.id)) ?? newDraft(customer);
+    const back: OrderDraft = {
+      ...d, orderId: null, updatedAt: now(),
+      bottles: order.items.filter((i) => i.product === "720").reduce((a, i) => a + i.quantity, 0) || d.bottles,
+      shopId: order.shopId ?? d.shopId, address: order.shipToAddress ?? d.address, desiredDate: order.desiredDate ?? d.desiredDate,
+    };
+    await store.saveOrderDraft(back);
+    return reply(store, lineUserId, replyToken, [text([draftSummary(back, customer, s),
+      "変更したい点（本数・お届け先・ご希望の着日）を教えてください。\n例:「12本に変更」「着日は12月26日で」"].filter(Boolean).join("\n\n"))]);
   }
   if (action === "approve") {
     const r = await confirmOrder(store, order, customer);
+    const d = await store.getOrderDraft(customer.id);
+    if (d && d.orderId === order.id) await store.deleteOrderDraft(customer.id);
     return reply(store, lineUserId, replyToken, [text(r.message)]);
   }
 }
 
 /** お客様の承認: 在庫引当 → 入金待ち（請求）、TT在庫不足は要確認 */
 export async function confirmOrder(store: Store, order: Order, customer: Customer): Promise<{ order: Order; message: string }> {
+  if (customer.postpayEnabled && order.kind === "通常") return confirmPostpay(store, order, customer);
   const out = confirmOutcome(order.route, order.items, await levelsFor(store, order.id));
   assertTransition(order.status, out.status);
   if (out.status === "要確認") {
@@ -225,6 +310,43 @@ export async function confirmOrder(store: Store, order: Order, customer: Custome
     return { order: next, message: `ご注文を承りました（${order.orderNo}）。在庫を確認してご連絡します。\n${AGE_NOTICE}` };
   }
   return requestPayment(store, order, customer, out.reserve);
+}
+
+/** 後払いの支払期限 = お届け月の翌月末（月末締め・翌月末払い） */
+export function postpayDue(delivery: string): string {
+  const [y, m] = delivery.split("-").map(Number);
+  return new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10); // 翌月の末日
+}
+export const POSTPAY_NOTICE = "お支払いは月末締め・翌月末払いです。月末に請求書をお送りします。";
+
+/** 後払い可の取引先の確定: 入金を待たずに出荷の流れへ（TTは在庫引当、酒造は出荷指示） */
+async function confirmPostpay(store: Store, order: Order, customer: Customer): Promise<{ order: Order; message: string }> {
+  const s = await store.getSettings();
+  const today = todayJST();
+  const delivery = estimateDate(order.route, today, order.desiredDate, s);
+  const base: Order = { ...priced(order, s, today), postpay: true, estimatedDate: delivery, paymentDeadline: postpayDue(delivery), updatedAt: now() };
+  if (order.route === "TT" && !fitsInStock(order.items, await levelsFor(store, order.id))) {
+    assertTransition(order.status, "要確認");
+    const next = { ...base, status: "要確認" as OrderStatus };
+    await store.saveOrder(next);
+    await notifyAdmin(store, `${order.orderNo}（${customer.storeName}・後払い）はTT在庫が不足しています。対応してください。`);
+    return { order: next, message: `ご注文を承りました（${order.orderNo}）。在庫を確認してご連絡します。\n${POSTPAY_NOTICE}\n${AGE_NOTICE}` };
+  }
+  // 後払いは入金を経ずに出荷待ちへ（この経路だけで許可。管理画面の状態変更では飛ばせない）
+  if (order.status !== "承認待ち" && order.status !== "要確認") throw new Error(`ステータスを「${order.status}」から「出荷待ち」へは変更できません`);
+  const next: Order = { ...base, status: "出荷待ち", stockReserved: order.route === "TT" };
+  await store.saveOrder(next);
+  if (next.route === "KURA") await ensureInstruction(store, next, customer);
+  const message = [
+    `ご注文を承りました（${next.orderNo}・${ROUTE_LABEL[next.route]}）。`,
+    "",
+    `■ご請求額 ${yen(next.total)}（税込）`,
+    `■お届け予定 ${formatJa(next.estimatedDate)}`,
+    `■${POSTPAY_NOTICE}（今回分のお支払期限 ${formatJa(next.paymentDeadline)}）`,
+    next.route === "KURA" ? "蔵元から直送します。発送日が決まり次第お知らせします。" : "準備ができ次第発送します。",
+    AGE_NOTICE,
+  ].join("\n");
+  return { order: next, message };
 }
 
 /** 入金確認 → 出荷を解放（TTは発送可能に、酒造は出荷指示を作成して酒造ポータルに表示） */
@@ -241,6 +363,11 @@ export async function markPaid(store: Store, id: string, amount: number, source:
   }
   await store.saveOrder(next);
   if (next.route === "KURA" && c) await ensureInstruction(store, next, c);
+  // 初回（前払い）の入金が確認できたら、以降は後払い可にする
+  if (c && o.kind === "通常" && !o.postpay && !c.postpayEnabled) {
+    await store.saveCustomer({ ...c, postpayEnabled: true });
+    await notifyAdmin(store, `${c.storeName} を後払い可（月末締め・翌月末払い）にしました（${o.orderNo} の入金確認）。`);
+  }
   await push(store, c?.lineUserId ?? null, [text(
     `ご入金を確認しました（${o.orderNo}・${yen(amount)}）。ありがとうございます。\n` +
     (o.route === "KURA" ? "蔵元からの発送日が決まり次第お知らせします。" : `お届け予定は ${formatJa(next.estimatedDate)} です。`))]);

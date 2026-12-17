@@ -62,13 +62,13 @@ describe("店舗の選択", () => {
     const c = (await store.getCustomer("c2"))!;
     expect(findShopInText(c, "梅田店に6本")?.name).toContain("梅田店");
     expect(findShopInText(c, "720を6本")).toBeNull();
-    const o = (await handleText(store, "U-sample-c2", "梅田店に720を6本", null, { bypassSalesGate: true })) as Order;
+    const o = (await handleText(store, "U-sample-c2", "梅田店に720を6本、来週金曜着で", null, { bypassSalesGate: true })) as Order;
     expect(o.status).toBe("承認待ち");
     expect(o.shopId).toBe("c2-s2");
   });
   it("複数店舗で指定がなければ店舗を尋ね、選ぶと注文書になる", async () => {
     const store = new MemoryStore(seedData("2026-12-08"));
-    const o = (await handleText(store, "U-sample-c2", "720を6本", null, { bypassSalesGate: true })) as Order;
+    const o = (await handleText(store, "U-sample-c2", "720を6本、来週金曜着で", null, { bypassSalesGate: true })) as Order;
     expect(o.status).toBe("下書き");
     expect((await store.listOutbox())[0].text).toContain("店舗");
     await handlePostback(store, "U-sample-c2", `action=shop&order=${o.id}&shop=c2-s1`, null, { bypassSalesGate: true });

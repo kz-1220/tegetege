@@ -6,7 +6,7 @@ import { formatJa } from "@/lib/dates";
 import { Sample, ErrorBox, itemsText } from "../../ui";
 import { linkCode } from "@/lib/admin-ops";
 import { ShopRows } from "../shop-rows";
-import { approveCustomerAction, saveCustomerAction, toggleListedAction } from "../../actions";
+import { approveCustomerAction, saveCustomerAction, toggleListedAction, togglePostpayAction } from "../../actions";
 
 export default async function Customers({ searchParams }: { searchParams: Promise<{ error?: string; edit?: string; created?: string }> }) {
   const { error, edit, created } = await searchParams;
@@ -57,6 +57,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
             <div>
               <b style={{ fontSize: 16 }}>{c.storeName}</b> <Sample on={c.sample} />{" "}
               {c.approved ? <span className="badge b-入金確認済">取引承認済</span> : <span className="badge b-承認待ち">審査中</span>}{" "}
+              {c.postpayEnabled ? <span className="badge b-入金確認済">後払い可</span> : <span className="badge">前払い</span>}{" "}
               {c.lineUserId ? <span className="badge">LINE連携済</span> : <span className="badge b-要確認">LINE未連携（連携コード: 連携 {linkCode(c.id)}）</span>}
               <div className="small muted">{[c.companyKana, c.representative && `代表 ${c.representative}`, (c.contactName || c.phone || c.contactEmail) && `担当 ${[c.contactName, c.phone, c.contactEmail].filter(Boolean).join("・")}`].filter(Boolean).join(" ／ ") || "（会社情報は未入力）"}</div>
               <div className="small">請求書: {c.billingEmail || "—"} ／ 登録番号: {c.invoiceRegNo || "なし"} ／ 振込名義: {c.kanaName}{c.virtualAccount && ` ／ 口座 ${c.virtualAccount}`}</div>
@@ -67,6 +68,10 @@ export default async function Customers({ searchParams }: { searchParams: Promis
               {!c.approved && c.isBusiness && c.isAdultConfirmed && (
                 <ActionForm action={approveCustomerAction}><input type="hidden" name="id" value={c.id} /><button>取引承認</button></ActionForm>
               )}
+              <ActionForm action={togglePostpayAction} confirm={c.postpayEnabled ? `${c.storeName} を前払いに戻します。よろしいですか？` : `${c.storeName} を後払い可（月末締め・翌月末払い）にします。よろしいですか？`}>
+                <input type="hidden" name="id" value={c.id} />
+                <button className="secondary">{c.postpayEnabled ? "前払いに戻す" : "後払い可にする"}</button>
+              </ActionForm>
               <a className="btn secondary" href={`/admin/customers?edit=${c.id}`}>編集</a>
               {c.approved && <a className="btn secondary" href={`/admin/orders/new?customer=${c.id}`}>注文を入力</a>}
             </div>

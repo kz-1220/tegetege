@@ -1,5 +1,5 @@
 import type {
-  BankTransaction, Batch, Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting } from "../types";
+  BankTransaction, Batch, Customer, ForecastRow, Order, OutboxMessage, Settings, ShippingInstruction, StockReceipt, Tasting, OrderDraft } from "../types";
 import type { Store } from "./types";
 
 export interface MemoryData {
@@ -13,6 +13,7 @@ export interface MemoryData {
   transactions: BankTransaction[];
   batches: Batch[];
   tastings: Tasting[];
+  drafts?: OrderDraft[];
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -63,6 +64,11 @@ export class MemoryStore implements Store {
   async saveBatch(b: Batch) { upsert(this.data.batches, b); }
   async listTastings() { return clone(this.data.tastings ?? []); }
   async saveTasting(t: Tasting) { this.data.tastings ??= []; upsert(this.data.tastings, t); }
+  async getOrderDraft(id: string) { return clone((this.data.drafts ?? []).find((d) => d.customerId === id) ?? null); }
+  async saveOrderDraft(d: OrderDraft) {
+    this.data.drafts = [...(this.data.drafts ?? []).filter((x) => x.customerId !== d.customerId), clone(d)];
+  }
+  async deleteOrderDraft(id: string) { this.data.drafts = (this.data.drafts ?? []).filter((x) => x.customerId !== id); }
   async addOutbox(m: OutboxMessage) { this.data.outbox.unshift(clone(m)); this.data.outbox.splice(100); }
   async listOutbox(limit = 30) { return clone(this.data.outbox.slice(0, limit)); }
 }

@@ -2,7 +2,8 @@ import type { messagingApi } from "@line/bot-sdk";
 import type { Customer, Order, Settings } from "./types";
 import { PRODUCTS, ROUTE_LABEL } from "./types";
 import { yen } from "./pricing";
-import { formatJa } from "./dates";
+import { formatJa, todayJST } from "./dates";
+import { estimateDate } from "./routing";
 import { AGE_NOTICE } from "./settings";
 import { deliveryShops, fullAddress, shipToShop } from "./shops";
 
@@ -16,8 +17,12 @@ const row = (l: string, r: string, bold = false): messagingApi.FlexBox => ({
 });
 
 export function orderFlex(o: Order, c: Customer, s: Settings, adjusted = false): messagingApi.FlexMessage {
-  const items = o.items.map((i) =>
-    row(`${PRODUCTS[i.product]}\n${yen(s.priceByProduct[i.product])}（税抜）× ${i.quantity}本`, yen(i.quantity * s.priceByProduct[i.product])));
+  const items = o.items.map((i) => {
+    const per = s.bottlesPerCase[i.product], cs = Math.floor(i.quantity / per), rest = i.quantity % per;
+    const cases = rest ? `${cs}ケース＋${rest}本` : `${cs}ケース`;
+    return row(`${PRODUCTS[i.product]}\n${yen(s.priceByProduct[i.product])}（税抜）× ${i.quantity}本（${cases}）`, yen(i.quantity * s.priceByProduct[i.product]));
+  });
+  const postpay = !!c.postpayEnabled && o.kind === "通常";
   return {
     type: "flex",
     altText: `注文書 ${o.orderNo}（${AGE_NOTICE}）`,
@@ -40,19 +45,24 @@ export function orderFlex(o: Order, c: Customer, s: Settings, adjusted = false):
           row("合計（税込）", yen(o.total), true),
           { type: "separator", margin: "md" },
           row("配送", ROUTE_LABEL[o.route]),
-          row("お届け予定", formatJa(o.estimatedDate)),
-          row("お支払い", "前払い（銀行振込）"),
-          row("お振込期限", formatJa(o.paymentDeadline)),
-          ...(adjusted ? [{ type: "text" as const, text: `※ご希望日はお振込確認の都合上、${formatJa(o.estimatedDate)}以降のお届けとなります。`, size: "xs" as const, color: "#c0392b", wrap: true }] : []),
+          ...(o.desiredDate ? [row("ご希望の着日", formatJa(o.desiredDate))] : []),
+          row("お届け予定", formatJa(postpay ? estimateDate(o.route, todayJST(), o.desiredDate, s) : o.estimatedDate)),
+          ...(postpay
+            ? [row("お支払い", "後払い（月末締め・翌月末払い）"),
+              { type: "text" as const, text: "月末に請求書をお送りします。ご入金を待たずに出荷の手配をします。", size: "xxs" as const, color: MUTED, wrap: true }]
+            : [row("お支払い", "前払い（銀行振込）"), row("お振込期限", formatJa(o.paymentDeadline))]),
+          ...(!postpay && adjusted ? [{ type: "text" as const, text: `※ご希望日はお振込確認の都合上、${formatJa(o.estimatedDate)}以降のお届けとなります。`, size: "xs" as const, color: "#c0392b", wrap: true }] : []),
           ...(!o.discount ? [{ type: "text" as const, text: `${s.discountMinCases}ケース以上で${Math.round(s.discountRate * 100)}%引き・${s.freeShippingMinCases}ケース以上で送料無料`, size: "xxs" as const, color: MUTED, wrap: true }] : []),
-          { type: "text", text: `お届け先: ${(() => { const sh = shipToShop(c, o); return sh ? `${sh.name} ${fullAddress(sh)}` : c.address; })()}`, size: "xs", color: MUTED, wrap: true, margin: "md" },
+          { type: "text", text: "※卸価格は月60本以上かつ1配送30本以上が条件です。1配送30本未満の送料は実費（別途お見積り）となります。", size: "xxs", color: MUTED, wrap: true },
+          { type: "text", text: `お届け先: ${o.shipToAddress ? o.shipToAddress : (() => { const sh = shipToShop(c, o); return sh ? `${sh.name} ${fullAddress(sh)}` : c.address; })()}`, size: "xs", color: MUTED, wrap: true, margin: "md" },
           { type: "text", text: AGE_NOTICE, size: "xxs", color: MUTED, wrap: true, margin: "md" },
         ],
       },
       footer: {
         type: "box", layout: "horizontal", spacing: "md", contents: [
+          { type: "button", style: "secondary", action: { type: "postback", label: "キャンセル", data: `action=cancel&order=${o.id}`, displayText: "キャンセル" } },
           { type: "button", style: "secondary", action: { type: "postback", label: "修正", data: `action=fix&order=${o.id}`, displayText: "修正" } },
-          { type: "button", style: "primary", color: INK, action: { type: "postback", label: "承認", data: `action=approve&order=${o.id}`, displayText: "承認" } },
+          { type: "button", style: "primary", color: INK, action: { type: "postback", label: "確定", data: `action=approve&order=${o.id}`, displayText: "確定" } },
         ],
       },
     },
